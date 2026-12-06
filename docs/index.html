@@ -169,6 +169,43 @@
       .zs-card dt { color: #5e6a62; }
       .zs-card dd { margin: 0; }
       .zs-card-wide { margin-top: 14px; }
+.zs-boards { display: grid; gap: 14px; }
+.zs-board {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 148px;
+  width: 100%;
+  padding: 22px;
+  border: 1px solid rgba(26, 33, 28, 0.08);
+  border-radius: 18px;
+  background: #fffcf7;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 16px 36px rgba(16, 36, 28, 0.05);
+}
+.zs-board:hover { border-color: #1e6b45; }
+.zs-board strong {
+  font-family: "Noto Serif SC", "Songti SC", serif;
+  font-size: 1.35rem;
+  letter-spacing: 0.04em;
+}
+.zs-board span { color: #5e6a62; }
+.zs-back {
+  border: 1px solid rgba(26, 33, 28, 0.16);
+  background: transparent;
+  color: #1a211c;
+  border-radius: 999px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+@media (min-width: 800px) {
+  .zs-boards { grid-template-columns: repeat(6, 1fr); }
+  .zs-board:nth-child(-n + 3) { grid-column: span 2; }
+  .zs-board:nth-child(n + 4) { grid-column: span 3; }
+}
       @media (min-width: 800px) {
         .zs-grid { grid-template-columns: 0.8fr 1.2fr; }
       }
@@ -266,34 +303,40 @@
           <button id="logout" type="button" class="zs-logout">退出登录</button>
         </div>
       </header>
-      <main class="zs-home">
+      <main id="board-home" class="zs-home">
         <p class="zs-kicker">已登录</p>
         <h1>内部首页</h1>
-        <p class="zs-lead">当前账号可以查看公司内部页面。退出后需重新登录。</p>
-        <section class="zs-grid">
-          <article class="zs-card">
-            <h2>当前账号</h2>
-            <dl>
-              <div><dt>姓名</dt><dd id="account-name">管理员</dd></div>
-              <div><dt>手机号</dt><dd id="account-phone"></dd></div>
-              <div><dt>自动登录</dt><dd id="account-auto">未开启</dd></div>
-            </dl>
-          </article>
-          <article class="zs-card">
-            <h2>公司</h2>
-            <dl>
-              <div><dt>名称</dt><dd>江苏中舜园林景观有限公司</dd></div>
-              <div><dt>信用代码</dt><dd>9132011433930744XD</dd></div>
-              <div><dt>法定代表人</dt><dd>丁茜</dd></div>
-              <div><dt>成立日期</dt><dd>2015-05-11</dd></div>
-              <div><dt>注册资本</dt><dd>1000 万元人民币</dd></div>
-              <div><dt>地址</dt><dd>南京市雨花台区雨花街道 77 号-58 屋</dd></div>
-            </dl>
-          </article>
+        <p class="zs-lead">选择要进入的板块。</p>
+        <section class="zs-boards">
+          <button type="button" class="zs-board" data-section="construction">
+            <strong>工程施工</strong>
+            <span>施工项目与现场安排</span>
+          </button>
+          <button type="button" class="zs-board" data-section="estimate">
+            <strong>预结算</strong>
+            <span>预算、结算与造价</span>
+          </button>
+          <button type="button" class="zs-board" data-section="contract">
+            <strong>合同</strong>
+            <span>合同台账</span>
+          </button>
+          <button type="button" class="zs-board" data-section="finance">
+            <strong>财务</strong>
+            <span>收支与款项</span>
+          </button>
+          <button type="button" class="zs-board" data-section="approval">
+            <strong>审批流程</strong>
+            <span>待办与审批</span>
+          </button>
         </section>
-        <article class="zs-card zs-card-wide">
-          <h2>经营范围</h2>
-          <p>园林景观工程、室内外装饰工程、市政工程、灌溉工程、土石方工程、消防工程、幕墙工程的设计与施工；花卉、苗木、建材、电线电缆销售；门窗与电气设备销售、安装；劳务、物业管理与绿化养护。</p>
+      </main>
+      <main id="section-view" class="zs-home" hidden>
+        <button id="section-back" type="button" class="zs-back">返回首页</button>
+        <p class="zs-kicker">板块</p>
+        <h1 id="section-title"></h1>
+        <p id="section-lead" class="zs-lead"></p>
+        <article class="zs-card">
+          <p>这一板块还没有内容。</p>
         </article>
       </main>
     </div>
@@ -394,16 +437,36 @@
         rememberInput.checked = prefs.remember
         autoInput.checked = prefs.auto
       }
-      function showHome(phone, auto) {
+      const SECTIONS = {
+        construction: { title: "工程施工", lead: "施工项目与现场安排。" },
+        estimate: { title: "预结算", lead: "预算、结算与造价。" },
+        contract: { title: "合同", lead: "合同台账。" },
+        finance: { title: "财务", lead: "收支与款项。" },
+        approval: { title: "审批流程", lead: "待办与审批。" },
+      }
+      const boardHome = document.querySelector("#board-home")
+      const sectionView = document.querySelector("#section-view")
+      function showBoards() {
+        sectionView.hidden = true
+        boardHome.hidden = false
+        document.title = "内部首页 · 江苏中舜园林景观有限公司"
+      }
+      function showSection(key) {
+        const section = SECTIONS[key]
+        if (!section) return
+        document.querySelector("#section-title").textContent = section.title
+        document.querySelector("#section-lead").textContent = section.lead
+        boardHome.hidden = true
+        sectionView.hidden = false
+        document.title = section.title + " · 江苏中舜园林景观有限公司"
+      }
+      function showHome(phone) {
         const masked = maskPhone(phone)
         document.querySelector("#home-name").textContent = STAFF.name
         document.querySelector("#home-phone").textContent = masked
-        document.querySelector("#account-name").textContent = STAFF.name
-        document.querySelector("#account-phone").textContent = masked
-        document.querySelector("#account-auto").textContent = auto ? "已开启，下次打开直接进入" : "未开启"
         loginView.hidden = true
         homeView.hidden = false
-        document.title = "内部首页 · 江苏中舜园林景观有限公司"
+        showBoards()
       }
       function showLogin(message) {
         homeView.hidden = true
@@ -447,6 +510,12 @@
         showError("")
         showHome(phone, auto)
       })
+      document.querySelector("#board-home").addEventListener("click", (event) => {
+        const board = event.target.closest("[data-section]")
+        if (!board) return
+        showSection(board.dataset.section)
+      })
+      document.querySelector("#section-back").addEventListener("click", showBoards)
       document.querySelector("#logout").addEventListener("click", () => {
         disableAutoLogin()
         const prefs = loadPrefs()
