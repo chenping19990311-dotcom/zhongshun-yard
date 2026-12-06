@@ -1,10 +1,7 @@
 # 江苏中舜公司页
 
-打开即可查看公司信息。本页没有登录。
+打开后先登录。手机号 `13800138000`。可以记住账号密码，也可以自动登录。
 
-本地运行：
+正式页面：https://chenping19990311-dotcom.github.io/zhongshun-yard/
 
-```bash
-npm install
-npm run dev
-```
+密码校验写在页面里。这不是服务器登录。

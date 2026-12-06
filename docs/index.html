@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <title>江苏中舜园林景观有限公司</title>
+    <title>登录 · 江苏中舜园林景观有限公司</title>
     <link rel="icon" href="favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -21,42 +21,133 @@
         -webkit-font-smoothing: antialiased;
       }
       * { box-sizing: border-box; }
+[hidden] { display: none !important; }
       html, body { margin: 0; min-height: 100%; }
+      button, input { font: inherit; }
       body { color: #1a211c; background: #f3f1ea; }
-      .zs-mark { width: 40px; height: 40px; display: block; }
+      .zs-mark { width: 52px; height: 52px; display: block; }
+      .zs-login { min-height: 100vh; display: flex; flex-direction: column; }
+      .zs-hero {
+        position: relative;
+        overflow: hidden;
+        color: #f6f3ec;
+        background:
+          radial-gradient(circle at 12% 18%, rgba(196, 164, 106, 0.18), transparent 26%),
+          linear-gradient(165deg, #163528 0%, #10241c 58%, #0c1c16 100%);
+        padding: 28px 22px 22px;
+      }
+      .zs-hero-pattern {
+        position: absolute;
+        inset: 0;
+        background-image:
+          radial-gradient(circle at 20% 80%, transparent 0 46px, rgba(246, 243, 236, 0.05) 47px, transparent 48px),
+          radial-gradient(circle at 78% 20%, transparent 0 70px, rgba(246, 243, 236, 0.045) 71px, transparent 72px);
+        pointer-events: none;
+      }
+      .zs-hero-body, .zs-hero-foot { position: relative; }
+      .zs-hero-en {
+        margin: 18px 0 0;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        font-size: 0.78rem;
+        color: #c4a46a;
+      }
+      .zs-hero h1 {
+        margin: 10px 0 0;
+        font-family: "Noto Serif SC", "Songti SC", serif;
+        font-size: clamp(2rem, 4vw, 3.1rem);
+        font-weight: 700;
+        line-height: 1.25;
+        letter-spacing: 0.04em;
+      }
+      .zs-hero-line { margin: 16px 0 0; color: rgba(246, 243, 236, 0.78); }
+      .zs-hero-foot { margin: 28px 0 0; color: rgba(246, 243, 236, 0.62); font-size: 0.92rem; }
+      .zs-panel {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 28px 18px 40px;
+      }
+      .zs-form { width: min(420px, 100%); }
+      .zs-kicker { margin: 0; color: #1e6b45; font-size: 0.82rem; letter-spacing: 0.14em; }
+      .zs-form h2, .zs-home h1 {
+        margin: 8px 0 0;
+        font-family: "Noto Serif SC", "Songti SC", serif;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+      .zs-form h2 { font-size: 1.8rem; }
+      .zs-form-lead, .zs-lead, .zs-check-note { color: #5e6a62; }
+      .zs-form-lead { margin: 8px 0 22px; }
+      .zs-field { display: grid; gap: 8px; margin-bottom: 14px; font-size: 0.92rem; }
+      .zs-field input {
+        width: 100%;
+        height: 48px;
+        border: 1px solid #d5d0c6;
+        border-radius: 12px;
+        background: #fffcf7;
+        color: #1a211c;
+        padding: 0 14px;
+      }
+      .zs-field input:focus { outline: 2px solid rgba(30, 107, 69, 0.35); border-color: #1e6b45; }
+      .zs-password { position: relative; }
+      .zs-password input { padding-right: 68px; }
+      .zs-ghost {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        height: 32px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: #1e6b45;
+        cursor: pointer;
+      }
+      .zs-checks { display: flex; flex-wrap: wrap; gap: 14px 22px; margin-top: 4px; }
+      .zs-checks label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+      .zs-checks input { width: 16px; height: 16px; accent-color: #1e6b45; }
+      .zs-check-note { margin: 10px 0 0; font-size: 0.84rem; }
+      .zs-error { min-height: 1.3rem; margin: 12px 0 0; color: #8e2f2f; font-size: 0.9rem; }
+      .zs-submit {
+        width: 100%;
+        height: 48px;
+        margin-top: 8px;
+        border: 0;
+        border-radius: 12px;
+        background: #1e6b45;
+        color: #f6f3ec;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        cursor: pointer;
+      }
+      .zs-submit:hover { background: #18583a; }
       .zs-top {
         display: flex;
         align-items: center;
-        gap: 12px;
+        justify-content: space-between;
+        gap: 16px;
         padding: 16px 22px;
         background: #10241c;
         color: #f6f3ec;
       }
-      .zs-top-kicker, .zs-top-name, .zs-kicker, h1 { margin: 0; }
-      .zs-top-kicker {
-        color: #c4a46a;
-        font-size: 0.75rem;
-        letter-spacing: 0.12em;
-      }
+      .zs-top .zs-mark { width: 40px; height: 40px; }
+      .zs-top-brand, .zs-top-user { display: flex; align-items: center; gap: 12px; }
+      .zs-top-kicker, .zs-top-name { margin: 0; }
+      .zs-top-kicker { color: #c4a46a; font-size: 0.75rem; letter-spacing: 0.12em; }
       .zs-top-name { font-family: "Noto Serif SC", "Songti SC", serif; }
-      .zs-home {
-        width: min(920px, calc(100% - 32px));
-        margin: 0 auto;
-        padding: 36px 0 64px;
+      .zs-top-phone { color: rgba(246, 243, 236, 0.72); }
+      .zs-logout {
+        border: 1px solid rgba(246, 243, 236, 0.35);
+        background: transparent;
+        color: inherit;
+        border-radius: 999px;
+        padding: 8px 14px;
+        cursor: pointer;
       }
-      .zs-kicker {
-        color: #1e6b45;
-        font-size: 0.82rem;
-        letter-spacing: 0.14em;
-      }
-      h1 {
-        margin-top: 8px;
-        font-family: "Noto Serif SC", "Songti SC", serif;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        font-size: clamp(1.8rem, 3vw, 2.4rem);
-      }
-      .zs-lead { margin: 10px 0 22px; color: #5e6a62; }
+      .zs-home { width: min(920px, calc(100% - 32px)); margin: 0 auto; padding: 36px 0 64px; }
+      .zs-home h1 { font-size: clamp(1.8rem, 3vw, 2.4rem); }
+      .zs-lead { margin: 10px 0 22px; }
       .zs-grid { display: grid; gap: 14px; }
       .zs-card {
         background: #fffcf7;
@@ -77,49 +168,310 @@
       }
       .zs-card dt { color: #5e6a62; }
       .zs-card dd { margin: 0; }
+      .zs-card-wide { margin-top: 14px; }
       @media (min-width: 800px) {
         .zs-grid { grid-template-columns: 0.8fr 1.2fr; }
       }
+      @media (min-width: 960px) {
+        .zs-login { flex-direction: row; }
+        .zs-hero {
+          flex: 1.08;
+          min-height: 100vh;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          padding: 56px 64px;
+        }
+        .zs-hero-foot { margin: 0; }
+        .zs-panel { flex: 0.92; padding: 48px 40px; }
+      }
       @media (max-width: 720px) {
-        .zs-top { align-items: flex-start; }
-        .zs-home { padding-top: 24px; }
+        .zs-hero { padding: 16px 18px 12px; }
+        .zs-mark { width: 40px; height: 40px; }
+        .zs-hero-en { margin-top: 8px; }
+        .zs-hero h1 { margin-top: 6px; font-size: 1.65rem; }
+        .zs-hero-line { margin-top: 8px; }
+        .zs-hero-foot { margin-top: 10px; }
+        .zs-panel { align-items: flex-start; padding: 14px 16px 20px; }
+        .zs-form h2 { font-size: 1.45rem; }
+        .zs-form-lead { margin: 6px 0 12px; }
+        .zs-field { gap: 4px; margin-bottom: 10px; }
+        .zs-field input { height: 44px; }
+        .zs-top { align-items: flex-start; flex-direction: column; }
+        .zs-top-user { width: 100%; justify-content: space-between; }
       }
     </style>
   </head>
   <body>
-    <header class="zs-top">
-      <svg class="zs-mark" viewBox="0 0 64 64" aria-hidden="true">
-        <rect x="2" y="2" width="60" height="60" rx="16" fill="none" stroke="currentColor" stroke-width="2"></rect>
-        <path d="M32 50 V18" stroke="currentColor" stroke-width="2" fill="none"></path>
-        <path d="M32 42 C22 37 16 30 14 20 C24 23 29 31 32 42Z" fill="currentColor"></path>
-        <path d="M32 34 C42 29 49 22 52 14 C41 17 35 25 32 34Z" fill="currentColor"></path>
-      </svg>
-      <div>
-        <p class="zs-top-kicker">江苏中舜</p>
-        <p class="zs-top-name">园林景观有限公司</p>
-      </div>
-    </header>
-    <main class="zs-home">
-      <p class="zs-kicker">公司页面</p>
-      <h1>江苏中舜园林景观有限公司</h1>
-      <p class="zs-lead">园林景观、市政与绿化养护。本页只展示公司信息，打开即可查看。</p>
-      <section class="zs-grid">
-        <article class="zs-card">
-          <h2>公司</h2>
-          <dl>
-            <div><dt>名称</dt><dd>江苏中舜园林景观有限公司</dd></div>
-            <div><dt>信用代码</dt><dd>9132011433930744XD</dd></div>
-            <div><dt>法定代表人</dt><dd>丁茜</dd></div>
-            <div><dt>成立日期</dt><dd>2015-05-11</dd></div>
-            <div><dt>注册资本</dt><dd>1000 万元人民币</dd></div>
-            <div><dt>地址</dt><dd>南京市雨花台区雨花街道 77 号-58 屋</dd></div>
-          </dl>
-        </article>
-        <article class="zs-card">
+    <div id="login-view" class="zs-login">
+      <section class="zs-hero">
+        <div class="zs-hero-pattern" aria-hidden="true"></div>
+        <div class="zs-hero-body">
+          <svg class="zs-mark" viewBox="0 0 64 64" aria-hidden="true">
+            <rect x="2" y="2" width="60" height="60" rx="16" fill="none" stroke="currentColor" stroke-width="2"></rect>
+            <path d="M32 50 V18" stroke="currentColor" stroke-width="2" fill="none"></path>
+            <path d="M32 42 C22 37 16 30 14 20 C24 23 29 31 32 42Z" fill="currentColor"></path>
+            <path d="M32 34 C42 29 49 22 52 14 C41 17 35 25 32 34Z" fill="currentColor"></path>
+          </svg>
+          <p class="zs-hero-en">Jiangsu Zhongshun</p>
+          <h1>江苏中舜<br />园林景观有限公司</h1>
+          <p class="zs-hero-line">园林 · 市政 · 绿化养护</p>
+        </div>
+        <p class="zs-hero-foot">南京市雨花台区 · 内部使用</p>
+      </section>
+      <section class="zs-panel">
+        <form id="login-form" class="zs-form" novalidate>
+          <p class="zs-kicker">内部登录</p>
+          <h2>进入工作页</h2>
+          <p class="zs-form-lead">输入手机号和密码。记住账号后，下次会自动填好。</p>
+          <label class="zs-field" for="zs-phone">
+            <span>手机号</span>
+            <input id="zs-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="11 位手机号" maxlength="11" />
+          </label>
+          <label class="zs-field" for="zs-password">
+            <span>密码</span>
+            <span class="zs-password">
+              <input id="zs-password" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" />
+              <button id="toggle-password" type="button" class="zs-ghost" aria-label="显示密码">显示</button>
+            </span>
+          </label>
+          <div class="zs-checks">
+            <label for="zs-remember"><input id="zs-remember" type="checkbox" />记住账号密码</label>
+            <label for="zs-auto"><input id="zs-auto" type="checkbox" />自动登录</label>
+          </div>
+          <p class="zs-check-note">勾选自动登录后，下次打开这个地址会直接进入内部首页。</p>
+          <p id="login-error" class="zs-error" role="alert"></p>
+          <button class="zs-submit" type="submit">登录</button>
+        </form>
+      </section>
+    </div>
+
+    <div id="home-view" hidden>
+      <header class="zs-top">
+        <div class="zs-top-brand">
+          <svg class="zs-mark" viewBox="0 0 64 64" aria-hidden="true">
+            <rect x="2" y="2" width="60" height="60" rx="16" fill="none" stroke="currentColor" stroke-width="2"></rect>
+            <path d="M32 50 V18" stroke="currentColor" stroke-width="2" fill="none"></path>
+            <path d="M32 42 C22 37 16 30 14 20 C24 23 29 31 32 42Z" fill="currentColor"></path>
+            <path d="M32 34 C42 29 49 22 52 14 C41 17 35 25 32 34Z" fill="currentColor"></path>
+          </svg>
+          <div>
+            <p class="zs-top-kicker">内部页面</p>
+            <p class="zs-top-name">江苏中舜园林景观有限公司</p>
+          </div>
+        </div>
+        <div class="zs-top-user">
+          <span id="home-name">管理员</span>
+          <span id="home-phone" class="zs-top-phone"></span>
+          <button id="logout" type="button" class="zs-logout">退出登录</button>
+        </div>
+      </header>
+      <main class="zs-home">
+        <p class="zs-kicker">已登录</p>
+        <h1>内部首页</h1>
+        <p class="zs-lead">当前账号可以查看公司内部页面。退出后需重新登录。</p>
+        <section class="zs-grid">
+          <article class="zs-card">
+            <h2>当前账号</h2>
+            <dl>
+              <div><dt>姓名</dt><dd id="account-name">管理员</dd></div>
+              <div><dt>手机号</dt><dd id="account-phone"></dd></div>
+              <div><dt>自动登录</dt><dd id="account-auto">未开启</dd></div>
+            </dl>
+          </article>
+          <article class="zs-card">
+            <h2>公司</h2>
+            <dl>
+              <div><dt>名称</dt><dd>江苏中舜园林景观有限公司</dd></div>
+              <div><dt>信用代码</dt><dd>9132011433930744XD</dd></div>
+              <div><dt>法定代表人</dt><dd>丁茜</dd></div>
+              <div><dt>成立日期</dt><dd>2015-05-11</dd></div>
+              <div><dt>注册资本</dt><dd>1000 万元人民币</dd></div>
+              <div><dt>地址</dt><dd>南京市雨花台区雨花街道 77 号-58 屋</dd></div>
+            </dl>
+          </article>
+        </section>
+        <article class="zs-card zs-card-wide">
           <h2>经营范围</h2>
           <p>园林景观工程、室内外装饰工程、市政工程、灌溉工程、土石方工程、消防工程、幕墙工程的设计与施工；花卉、苗木、建材、电线电缆销售；门窗与电气设备销售、安装；劳务、物业管理与绿化养护。</p>
         </article>
-      </section>
-    </main>
+      </main>
+    </div>
+
+    <script>
+      const STAFF = { phone: "13800138000", name: "管理员" }
+      const PASSWORD_SHA256 = "480ed3d413a8036f377e87d34ef7a21ac5d79d51dd5303db8de47c07de4e969b"
+      const PHONE = "jszs.phone"
+      const PASSWORD = "jszs.password"
+      const REMEMBER = "jszs.remember"
+      const AUTO = "jszs.auto"
+      const SESSION = "jszs.session"
+
+      const loginView = document.querySelector("#login-view")
+      const homeView = document.querySelector("#home-view")
+      const form = document.querySelector("#login-form")
+      const phoneInput = document.querySelector("#zs-phone")
+      const passwordInput = document.querySelector("#zs-password")
+      const rememberInput = document.querySelector("#zs-remember")
+      const autoInput = document.querySelector("#zs-auto")
+      const errorEl = document.querySelector("#login-error")
+      const togglePassword = document.querySelector("#toggle-password")
+
+      function readLocal(key) {
+        try { return localStorage.getItem(key) } catch { return null }
+      }
+      function writeLocal(key, value) {
+        try { localStorage.setItem(key, value) } catch { /* 无存储时仅本次页面有效 */ }
+      }
+      function removeLocal(key) {
+        try { localStorage.removeItem(key) } catch { /* ignore */ }
+      }
+      function loadPrefs() {
+        const remember = readLocal(REMEMBER) === "1"
+        const auto = readLocal(AUTO) === "1"
+        if (!remember && !auto) return { phone: "", password: "", remember: false, auto: false }
+        return {
+          phone: readLocal(PHONE) || "",
+          password: readLocal(PASSWORD) || "",
+          remember: remember || auto,
+          auto,
+        }
+      }
+      function readSessionPhone() {
+        try {
+          const raw = sessionStorage.getItem(SESSION)
+          if (!raw) return null
+          const data = JSON.parse(raw)
+          return data.phone || null
+        } catch {
+          return null
+        }
+      }
+      function saveLoginChoice(phone, password, remember, auto) {
+        const keep = remember || auto
+        if (keep) {
+          writeLocal(PHONE, phone)
+          writeLocal(PASSWORD, password)
+          writeLocal(REMEMBER, "1")
+        } else {
+          removeLocal(PHONE)
+          removeLocal(PASSWORD)
+          writeLocal(REMEMBER, "0")
+        }
+        writeLocal(AUTO, auto ? "1" : "0")
+        try {
+          if (auto) sessionStorage.removeItem(SESSION)
+          else sessionStorage.setItem(SESSION, JSON.stringify({ phone }))
+        } catch { /* ignore */ }
+      }
+      function disableAutoLogin() {
+        writeLocal(AUTO, "0")
+        try { sessionStorage.removeItem(SESSION) } catch { /* ignore */ }
+      }
+      function maskPhone(phone) {
+        const digits = phone.replace(/\D/g, "")
+        if (digits.length < 7) return digits
+        return digits.slice(0, 3) + "****" + digits.slice(-4)
+      }
+      async function sha256(text) {
+        const data = new TextEncoder().encode(text)
+        const buf = await crypto.subtle.digest("SHA-256", data)
+        return [...new Uint8Array(buf)].map((byte) => byte.toString(16).padStart(2, "0")).join("")
+      }
+      async function passwordMatches(password) {
+        const digest = await sha256(password)
+        if (digest.length !== PASSWORD_SHA256.length) return false
+        let diff = 0
+        for (let i = 0; i < digest.length; i++) diff |= digest.charCodeAt(i) ^ PASSWORD_SHA256.charCodeAt(i)
+        return diff === 0
+      }
+      function showError(message) {
+        errorEl.textContent = message
+      }
+      function fillForm(prefs) {
+        phoneInput.value = prefs.phone
+        passwordInput.value = prefs.password
+        rememberInput.checked = prefs.remember
+        autoInput.checked = prefs.auto
+      }
+      function showHome(phone, auto) {
+        const masked = maskPhone(phone)
+        document.querySelector("#home-name").textContent = STAFF.name
+        document.querySelector("#home-phone").textContent = masked
+        document.querySelector("#account-name").textContent = STAFF.name
+        document.querySelector("#account-phone").textContent = masked
+        document.querySelector("#account-auto").textContent = auto ? "已开启，下次打开直接进入" : "未开启"
+        loginView.hidden = true
+        homeView.hidden = false
+        document.title = "内部首页 · 江苏中舜园林景观有限公司"
+      }
+      function showLogin(message) {
+        homeView.hidden = true
+        loginView.hidden = false
+        showError(message || "")
+        document.title = "登录 · 江苏中舜园林景观有限公司"
+      }
+
+      phoneInput.addEventListener("input", () => {
+        phoneInput.value = phoneInput.value.replace(/\D/g, "").slice(0, 11)
+        showError("")
+      })
+      passwordInput.addEventListener("input", () => showError(""))
+      rememberInput.addEventListener("change", () => {
+        if (!rememberInput.checked) autoInput.checked = false
+      })
+      autoInput.addEventListener("change", () => {
+        if (autoInput.checked) rememberInput.checked = true
+      })
+      togglePassword.addEventListener("click", () => {
+        const showing = passwordInput.type === "text"
+        passwordInput.type = showing ? "password" : "text"
+        togglePassword.textContent = showing ? "显示" : "隐藏"
+        togglePassword.setAttribute("aria-label", showing ? "显示密码" : "隐藏密码")
+      })
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault()
+        const phone = phoneInput.value.replace(/\D/g, "")
+        const password = passwordInput.value
+        phoneInput.value = phone
+        if (!phone) return showError("请输入手机号")
+        if (!/^1\d{10}$/.test(phone)) return showError("请输入 11 位手机号")
+        if (!password) return showError("请输入密码")
+        const phoneOk = phone === STAFF.phone
+        const passwordOk = await passwordMatches(password)
+        if (!phoneOk || !passwordOk) return showError("手机号或密码不正确")
+        const auto = autoInput.checked
+        const remember = rememberInput.checked || auto
+        saveLoginChoice(phone, password, remember, auto)
+        rememberInput.checked = remember
+        showError("")
+        showHome(phone, auto)
+      })
+      document.querySelector("#logout").addEventListener("click", () => {
+        disableAutoLogin()
+        const prefs = loadPrefs()
+        fillForm(prefs)
+        autoInput.checked = false
+        passwordInput.type = "password"
+        togglePassword.textContent = "显示"
+        togglePassword.setAttribute("aria-label", "显示密码")
+        showLogin("")
+      })
+
+      async function boot() {
+        const prefs = loadPrefs()
+        fillForm(prefs)
+        if (prefs.auto) {
+          const ok = prefs.phone === STAFF.phone && await passwordMatches(prefs.password)
+          if (ok) showHome(prefs.phone, true)
+          else showLogin("自动登录未通过，请重新输入")
+          return
+        }
+        const sessionPhone = readSessionPhone()
+        if (sessionPhone === STAFF.phone) showHome(sessionPhone, false)
+        else showLogin("")
+      }
+      boot()
+    </script>
   </body>
 </html>
