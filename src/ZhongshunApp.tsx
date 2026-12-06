@@ -1,47 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { StaffAccount } from './accounts'
 import { disableAutoLogin, loadPrefs, maskPhone, readSession, saveLoginChoice } from './auth'
 
 type Phase = 'login' | 'home'
-
-type Boot = {
-  phase: Phase
-  account: StaffAccount | null
-  phone: string
-  password: string
-  remember: boolean
-  auto: boolean
-  error: string
-}
-
-function boot(): Boot {
-  const prefs = loadPrefs()
-  const account = readSession()
-  if (account && !prefs.auto) {
-    return {
-      phase: 'home',
-      account,
-      phone: prefs.remember ? prefs.phone : account.phone,
-      password: prefs.remember ? prefs.password : '',
-      remember: prefs.remember,
-      auto: false,
-      error: '',
-    }
-  }
-
-  return {
-    phase: 'login',
-    account: null,
-    phone: prefs.phone,
-    password: prefs.password,
-    remember: prefs.remember || prefs.auto,
-    auto: prefs.auto,
-    error: '',
-  }
-}
 
 function Mark() {
   return (
@@ -55,16 +19,17 @@ function Mark() {
 }
 
 export function ZhongshunApp() {
-  const [initial] = useState(boot)
-  const [phase, setPhase] = useState<Phase>(initial.phase)
-  const [account, setAccount] = useState<StaffAccount | null>(initial.account)
-  const [phone, setPhone] = useState(initial.phone)
-  const [password, setPassword] = useState(initial.password)
-  const [remember, setRemember] = useState(initial.remember)
-  const [auto, setAuto] = useState(initial.auto)
-  const [error, setError] = useState(initial.error)
+  const [phase, setPhase] = useState<Phase>('login')
+  const [account, setAccount] = useState<StaffAccount | null>(null)
+  const [phone, setPhone] = useState('')
+  const [password, setPassword] = useState('')
+  const [remember, setRemember] = useState(false)
+  const [auto, setAuto] = useState(false)
+  const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [pending, setPending] = useState(false)
+  const [prefsVersion, setPrefsVersion] = useState(0)
+  const restored = useRef(false)
 
   useEffect(() => {
     document.title =
@@ -103,12 +68,30 @@ export function ZhongshunApp() {
   }
 
   useEffect(() => {
-    if (initial.auto && initial.phone && initial.password) {
-      void loginWith(initial.phone, initial.password, true, true)
+    if (restored.current) return
+    restored.current = true
+    const prefs = loadPrefs()
+    const saved = readSession()
+    if (saved && !prefs.auto) {
+      setPhase('home')
+      setAccount(saved)
+      setPhone(prefs.remember ? prefs.phone : saved.phone)
+      setPassword(prefs.remember ? prefs.password : '')
+      setRemember(prefs.remember)
+      setAuto(false)
+      return
     }
-    // 只在打开页面时尝试一次自动登录。
+    setPhone(prefs.phone)
+    setPassword(prefs.password)
+    setRemember(prefs.remember || prefs.auto)
+    setAuto(prefs.auto)
+    if (prefs.remember || prefs.auto) setPrefsVersion(1)
+    if (prefs.auto && prefs.phone && prefs.password) {
+      void loginWith(prefs.phone, prefs.password, true, true)
+    }
+    // 存储只能在挂载后读。首屏若直接勾上，刷新后复选框画不出来。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initial.auto, initial.password, initial.phone])
+  }, [])
 
   function onRemember(checked: boolean) {
     setRemember(checked)
@@ -307,6 +290,7 @@ export function ZhongshunApp() {
             <div className="zs-checks">
               <label htmlFor="zs-remember">
                 <input
+                  key={`remember-${prefsVersion}`}
                   id="zs-remember"
                   type="checkbox"
                   checked={remember}
@@ -315,7 +299,13 @@ export function ZhongshunApp() {
                 记住账号密码
               </label>
               <label htmlFor="zs-auto">
-                <input id="zs-auto" type="checkbox" checked={auto} onChange={(event) => onAuto(event.target.checked)} />
+                <input
+                  key={`auto-${prefsVersion}`}
+                  id="zs-auto"
+                  type="checkbox"
+                  checked={auto}
+                  onChange={(event) => onAuto(event.target.checked)}
+                />
                 自动登录
               </label>
             </div>
