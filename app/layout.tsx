@@ -3,8 +3,8 @@ import type { ReactNode } from 'react'
 import '../src/index.css'
 
 export const metadata: Metadata = {
-  title: '登录 · 江苏中舜园林景观有限公司',
-  description: '江苏中舜园林景观有限公司内部登录',
+  title: '江苏中舜园林景观有限公司',
+  description: '江苏中舜园林景观有限公司',
   robots: { index: false, follow: false },
   icons: { icon: '/favicon.svg' },
 }
