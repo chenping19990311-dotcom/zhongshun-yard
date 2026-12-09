@@ -417,6 +417,17 @@
           </form>
           <div id="project-list"></div>
         </div>
+        <div id="estimate-panel" hidden>
+          <button id="estimate-back" type="button" class="zs-back">返回首页</button>
+          <p class="zs-kicker">预结算</p>
+          <h1>预结算</h1>
+          <p class="zs-lead">先添加项目名称。每个项目里包含招标文件、投标文件、投标报价、项目过程产值、结算文件和结算报价。</p>
+          <form id="estimate-form" class="zs-add-row">
+            <input id="estimate-name" maxlength="80" placeholder="输入项目名称" />
+            <button type="submit">添加项目</button>
+          </form>
+          <div id="estimate-list"></div>
+        </div>
       </main>
     </div>
     <div id="preview-dialog" class="zs-mask" hidden>
@@ -551,6 +562,7 @@
       const boardHome = document.querySelector("#board-home")
       const sectionView = document.querySelector("#section-view")
       const contractPanel = document.querySelector("#contract-panel")
+      const estimatePanel = document.querySelector("#estimate-panel")
       const sectionGeneric = document.querySelector("#section-generic")
       const pageDialog = document.querySelector("#page-dialog")
       const previewDialog = document.querySelector("#preview-dialog")
@@ -663,7 +675,10 @@
         pageDialog.hidden = true
       }
       function filesIn(page, group) {
-        return (page.files || []).filter((file) => (group === "sub" ? file.group === "sub" : file.group !== "sub"))
+        return (page.files || []).filter((file) => {
+          if (group === "main") return !file.group || file.group === "main"
+          return file.group === group
+        })
       }
       function contractGroup(page, group, label) {
         const block = document.createElement("div")
@@ -720,8 +735,13 @@
           await putFile(id, file)
           page.files.push({ id, name: file.name, type: file.type || "", group })
         }
-        saveProjects()
-        renderProjects()
+        if (estimates.includes(page)) {
+          saveEstimates()
+          renderEstimates()
+        } else {
+          saveProjects()
+          renderProjects()
+        }
       }
       function closePreview() {
         previewDialog.hidden = true
@@ -772,14 +792,19 @@
         const section = SECTIONS[key]
         if (!section) return
         const isContract = key === "contract"
-        sectionGeneric.hidden = isContract
+        const isEstimate = key === "estimate"
+        sectionGeneric.hidden = isContract || isEstimate
         contractPanel.hidden = !isContract
-        if (!isContract) {
-          document.querySelector("#section-title").textContent = section.title
-          document.querySelector("#section-lead").textContent = section.lead
-        } else {
+        estimatePanel.hidden = !isEstimate
+        if (isContract) {
           loadProjects()
           renderProjects()
+        } else if (isEstimate) {
+          loadEstimates()
+          renderEstimates()
+        } else {
+          document.querySelector("#section-title").textContent = section.title
+          document.querySelector("#section-lead").textContent = section.lead
         }
         boardHome.hidden = true
         sectionView.hidden = false
@@ -842,6 +867,62 @@
       })
       document.querySelector("#section-back").addEventListener("click", showBoards)
       document.querySelector("#contract-back").addEventListener("click", showBoards)
+      const ESTIMATES = "jszs.estimates"
+      const ESTIMATE_GROUPS = [
+        ["tender-doc", "招标文件"],
+        ["bid-doc", "投标文件"],
+        ["bid-price", "投标报价"],
+        ["output", "项目过程产值"],
+        ["settle-doc", "结算文件"],
+        ["settle-price", "结算报价"],
+      ]
+      let estimates = []
+      function loadEstimates() {
+        try {
+          const data = JSON.parse(readLocal(ESTIMATES) || "[]")
+          estimates = Array.isArray(data) ? data.filter((item) => item && item.name) : []
+        } catch {
+          estimates = []
+        }
+      }
+      function saveEstimates() {
+        writeLocal(ESTIMATES, JSON.stringify(estimates))
+      }
+      function renderEstimates() {
+        const list = document.querySelector("#estimate-list")
+        list.replaceChildren()
+        if (!estimates.length) {
+          const card = document.createElement("article")
+          card.className = "zs-card"
+          const note = document.createElement("p")
+          note.textContent = "还没有项目名称。在上面输入后添加。"
+          card.append(note)
+          list.append(card)
+          return
+        }
+        for (const project of estimates) {
+          const article = document.createElement("article")
+          article.className = "zs-project"
+          const name = document.createElement("strong")
+          name.textContent = project.name
+          article.append(name)
+          for (const [group, label] of ESTIMATE_GROUPS) {
+            article.append(contractGroup(project, group, label))
+          }
+          list.append(article)
+        }
+      }
+      document.querySelector("#estimate-back").addEventListener("click", showBoards)
+      document.querySelector("#estimate-form").addEventListener("submit", (event) => {
+        event.preventDefault()
+        const input = document.querySelector("#estimate-name")
+        const name = input.value.trim()
+        if (!name) return
+        estimates.push({ id: newId(), name, files: [] })
+        saveEstimates()
+        input.value = ""
+        renderEstimates()
+      })
       document.querySelector("#project-form").addEventListener("submit", (event) => {
         event.preventDefault()
         const input = document.querySelector("#project-name")
