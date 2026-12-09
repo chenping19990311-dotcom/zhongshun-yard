@@ -231,7 +231,20 @@
 .zs-project-head strong { font-family: "Noto Serif SC", "Songti SC", serif; font-size: 1.15rem; }
 .zs-text-btn { border: 0; background: transparent; color: #1e6b45; cursor: pointer; padding: 0; white-space: nowrap; }
 .zs-page-list { margin: 12px 0 0; padding: 0; list-style: none; }
-.zs-page-list li { padding: 8px 0; border-top: 1px solid rgba(26, 33, 28, 0.08); }
+.zs-page-list li { padding: 10px 0; border-top: 1px solid rgba(26, 33, 28, 0.08); }
+.zs-page-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.zs-files { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.zs-file { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #3d4942; }
+.zs-preview {
+  width: min(860px, 100%);
+  max-height: 86vh;
+  overflow: auto;
+  background: #fffcf7;
+  border-radius: 18px;
+  padding: 16px;
+}
+.zs-preview img, .zs-preview iframe { width: 100%; max-height: 70vh; border: 0; background: #fff; }
+.zs-preview iframe { height: 70vh; }
 .zs-muted { color: #5e6a62; }
 .zs-mask {
   position: fixed;
@@ -403,6 +416,15 @@
         </div>
       </main>
     </div>
+    <div id="preview-dialog" class="zs-mask" hidden>
+      <div class="zs-preview">
+        <div class="zs-project-head">
+          <strong id="preview-name"></strong>
+          <button id="preview-close" type="button" class="zs-back">关闭</button>
+        </div>
+        <div id="preview-body"></div>
+      </div>
+    </div>
     <div id="page-dialog" class="zs-mask" hidden>
       <form id="page-form" class="zs-dialog">
         <p class="zs-kicker">添加合同页</p>
@@ -528,8 +550,39 @@
       const contractPanel = document.querySelector("#contract-panel")
       const sectionGeneric = document.querySelector("#section-generic")
       const pageDialog = document.querySelector("#page-dialog")
+      const previewDialog = document.querySelector("#preview-dialog")
       let projects = []
       let dialogProjectId = ""
+      let previewUrl = ""
+
+      function openFileDb() {
+        return new Promise((resolve, reject) => {
+          const request = indexedDB.open("jszs-files", 1)
+          request.onupgradeneeded = () => request.result.createObjectStore("files")
+          request.onsuccess = () => resolve(request.result)
+          request.onerror = () => reject(request.error)
+        })
+      }
+      async function putFile(id, blob) {
+        const db = await openFileDb()
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction("files", "readwrite")
+          tx.objectStore("files").put(blob, id)
+          tx.oncomplete = () => resolve()
+          tx.onerror = () => reject(tx.error)
+        })
+        db.close()
+      }
+      async function getFile(id) {
+        const db = await openFileDb()
+        const blob = await new Promise((resolve, reject) => {
+          const request = db.transaction("files", "readonly").objectStore("files").get(id)
+          request.onsuccess = () => resolve(request.result)
+          request.onerror = () => reject(request.error)
+        })
+        db.close()
+        return blob
+      }
 
       function loadProjects() {
         try {
@@ -581,7 +634,37 @@
           } else {
             for (const page of items) {
               const item = document.createElement("li")
-              item.textContent = page.name
+              const row = document.createElement("div")
+              row.className = "zs-page-row"
+              const title = document.createElement("span")
+              title.textContent = page.name
+              const fileInput = document.createElement("input")
+              fileInput.type = "file"
+              fileInput.multiple = true
+              fileInput.hidden = true
+              const addFile = document.createElement("button")
+              addFile.type = "button"
+              addFile.className = "zs-text-btn"
+              addFile.textContent = "添加附件"
+              addFile.addEventListener("click", () => fileInput.click())
+              fileInput.addEventListener("change", () => addAttachments(page, fileInput))
+              row.append(title, addFile, fileInput)
+              const files = document.createElement("div")
+              files.className = "zs-files"
+              for (const file of page.files || []) {
+                const line = document.createElement("div")
+                line.className = "zs-file"
+                const fileName = document.createElement("span")
+                fileName.textContent = file.name
+                const preview = document.createElement("button")
+                preview.type = "button"
+                preview.className = "zs-text-btn"
+                preview.textContent = "预览"
+                preview.addEventListener("click", () => previewFile(file))
+                line.append(fileName, preview)
+                files.append(line)
+              }
+              item.append(row, files)
               pages.append(item)
             }
           }
@@ -603,8 +686,61 @@
         dialogProjectId = ""
         pageDialog.hidden = true
       }
+      async function addAttachments(page, input) {
+        const chosen = [...input.files]
+        input.value = ""
+        if (!chosen.length) return
+        page.files = page.files || []
+        for (const file of chosen) {
+          if (file.size > 20 * 1024 * 1024) continue
+          const id = newId()
+          await putFile(id, file)
+          page.files.push({ id, name: file.name, type: file.type || "" })
+        }
+        saveProjects()
+        renderProjects()
+      }
+      function closePreview() {
+        previewDialog.hidden = true
+        document.querySelector("#preview-body").replaceChildren()
+        if (previewUrl) {
+          URL.revokeObjectURL(previewUrl)
+          previewUrl = ""
+        }
+      }
+      async function previewFile(file) {
+        const blob = await getFile(file.id)
+        if (!blob) return
+        closePreview()
+        previewUrl = URL.createObjectURL(blob)
+        document.querySelector("#preview-name").textContent = file.name
+        const body = document.querySelector("#preview-body")
+        const type = file.type || blob.type || ""
+        if (type.startsWith("image/")) {
+          const image = document.createElement("img")
+          image.src = previewUrl
+          image.alt = file.name
+          body.append(image)
+        } else if (type === "application/pdf") {
+          const frame = document.createElement("iframe")
+          frame.src = previewUrl
+          frame.title = file.name
+          body.append(frame)
+        } else {
+          const note = document.createElement("p")
+          note.textContent = "这个文件不能在页面里直接看，可以打开后用本机软件查看。"
+          const link = document.createElement("a")
+          link.href = previewUrl
+          link.target = "_blank"
+          link.rel = "noopener"
+          link.textContent = "打开附件"
+          body.append(note, link)
+        }
+        previewDialog.hidden = false
+      }
       function showBoards() {
         closePageDialog()
+        closePreview()
         sectionView.hidden = true
         boardHome.hidden = false
         document.title = "内部首页 · 江苏中舜园林景观有限公司"
@@ -712,6 +848,10 @@
       document.querySelector("#page-cancel").addEventListener("click", closePageDialog)
       pageDialog.addEventListener("click", (event) => {
         if (event.target === pageDialog) closePageDialog()
+      })
+      document.querySelector("#preview-close").addEventListener("click", closePreview)
+      previewDialog.addEventListener("click", (event) => {
+        if (event.target === previewDialog) closePreview()
       })
       document.querySelector("#logout").addEventListener("click", () => {
         disableAutoLogin()
