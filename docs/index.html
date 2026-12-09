@@ -233,6 +233,9 @@
 .zs-page-list { margin: 12px 0 0; padding: 0; list-style: none; }
 .zs-page-list li { padding: 10px 0; border-top: 1px solid rgba(26, 33, 28, 0.08); }
 .zs-page-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.zs-page-name { font-weight: 700; }
+.zs-contract-group { margin-top: 10px; padding-left: 12px; }
+.zs-contract-group strong { font-size: 0.95rem; }
 .zs-files { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .zs-file { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #3d4942; }
 .zs-preview {
@@ -634,37 +637,10 @@
           } else {
             for (const page of items) {
               const item = document.createElement("li")
-              const row = document.createElement("div")
-              row.className = "zs-page-row"
-              const title = document.createElement("span")
+              const title = document.createElement("div")
+              title.className = "zs-page-name"
               title.textContent = page.name
-              const fileInput = document.createElement("input")
-              fileInput.type = "file"
-              fileInput.multiple = true
-              fileInput.hidden = true
-              const addFile = document.createElement("button")
-              addFile.type = "button"
-              addFile.className = "zs-text-btn"
-              addFile.textContent = "添加附件"
-              addFile.addEventListener("click", () => fileInput.click())
-              fileInput.addEventListener("change", () => addAttachments(page, fileInput))
-              row.append(title, addFile, fileInput)
-              const files = document.createElement("div")
-              files.className = "zs-files"
-              for (const file of page.files || []) {
-                const line = document.createElement("div")
-                line.className = "zs-file"
-                const fileName = document.createElement("span")
-                fileName.textContent = file.name
-                const preview = document.createElement("button")
-                preview.type = "button"
-                preview.className = "zs-text-btn"
-                preview.textContent = "预览"
-                preview.addEventListener("click", () => previewFile(file))
-                line.append(fileName, preview)
-                files.append(line)
-              }
-              item.append(row, files)
+              item.append(title, contractGroup(page, "main", "主合同"), contractGroup(page, "sub", "分包合同"))
               pages.append(item)
             }
           }
@@ -686,7 +662,54 @@
         dialogProjectId = ""
         pageDialog.hidden = true
       }
-      async function addAttachments(page, input) {
+      function filesIn(page, group) {
+        return (page.files || []).filter((file) => (group === "sub" ? file.group === "sub" : file.group !== "sub"))
+      }
+      function contractGroup(page, group, label) {
+        const block = document.createElement("div")
+        block.className = "zs-contract-group"
+        const head = document.createElement("div")
+        head.className = "zs-page-row"
+        const name = document.createElement("strong")
+        name.textContent = label
+        const input = document.createElement("input")
+        input.type = "file"
+        input.multiple = true
+        input.hidden = true
+        const add = document.createElement("button")
+        add.type = "button"
+        add.className = "zs-text-btn"
+        add.textContent = "添加附件"
+        add.addEventListener("click", () => input.click())
+        input.addEventListener("change", () => addAttachments(page, input, group))
+        head.append(name, add, input)
+        const list = document.createElement("div")
+        list.className = "zs-files"
+        const files = filesIn(page, group)
+        if (!files.length) {
+          const empty = document.createElement("div")
+          empty.className = "zs-muted"
+          empty.textContent = "还没有附件"
+          list.append(empty)
+        } else {
+          for (const file of files) {
+            const line = document.createElement("div")
+            line.className = "zs-file"
+            const fileName = document.createElement("span")
+            fileName.textContent = file.name
+            const preview = document.createElement("button")
+            preview.type = "button"
+            preview.className = "zs-text-btn"
+            preview.textContent = "预览"
+            preview.addEventListener("click", () => previewFile(file))
+            line.append(fileName, preview)
+            list.append(line)
+          }
+        }
+        block.append(head, list)
+        return block
+      }
+      async function addAttachments(page, input, group) {
         const chosen = [...input.files]
         input.value = ""
         if (!chosen.length) return
@@ -695,7 +718,7 @@
           if (file.size > 20 * 1024 * 1024) continue
           const id = newId()
           await putFile(id, file)
-          page.files.push({ id, name: file.name, type: file.type || "" })
+          page.files.push({ id, name: file.name, type: file.type || "", group })
         }
         saveProjects()
         renderProjects()
