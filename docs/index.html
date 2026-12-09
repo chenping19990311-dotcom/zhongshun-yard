@@ -228,7 +228,20 @@
   margin-bottom: 12px;
 }
 .zs-project-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.zs-project-head strong { font-family: "Noto Serif SC", "Songti SC", serif; font-size: 1.15rem; }
+.zs-project-head strong, .zs-fold-head strong { font-family: "Noto Serif SC", "Songti SC", serif; font-size: 1.15rem; }
+.zs-fold-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.zs-fold {
+  border: 0;
+  background: transparent;
+  color: #1e6b45;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  font-size: 1.6rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.zs-project.is-collapsed .zs-fold-body { display: none; }
 .zs-text-btn { border: 0; background: transparent; color: #1e6b45; cursor: pointer; padding: 0; white-space: nowrap; }
 .zs-page-list { margin: 12px 0 0; padding: 0; list-style: none; }
 .zs-page-list li { padding: 10px 0; border-top: 1px solid rgba(26, 33, 28, 0.08); }
@@ -903,12 +916,33 @@
         for (const project of estimates) {
           const article = document.createElement("article")
           article.className = "zs-project"
+          const head = document.createElement("div")
+          head.className = "zs-fold-head"
           const name = document.createElement("strong")
           name.textContent = project.name
-          article.append(name)
-          for (const [group, label] of ESTIMATE_GROUPS) {
-            article.append(contractGroup(project, group, label))
+          const toggle = document.createElement("button")
+          toggle.type = "button"
+          toggle.className = "zs-fold"
+          toggle.textContent = "+"
+          const body = document.createElement("div")
+          body.className = "zs-fold-body"
+          function applyFold() {
+            const collapsed = !!project.collapsed
+            article.classList.toggle("is-collapsed", collapsed)
+            toggle.setAttribute("aria-expanded", collapsed ? "false" : "true")
+            toggle.setAttribute("aria-label", collapsed ? "展开" : "收起")
           }
+          toggle.addEventListener("click", () => {
+            project.collapsed = !project.collapsed
+            saveEstimates()
+            applyFold()
+          })
+          applyFold()
+          head.append(name, toggle)
+          for (const [group, label] of ESTIMATE_GROUPS) {
+            body.append(contractGroup(project, group, label))
+          }
+          article.append(head, body)
           list.append(article)
         }
       }
