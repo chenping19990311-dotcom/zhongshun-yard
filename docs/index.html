@@ -379,6 +379,7 @@
         <div class="zs-top-user">
           <span id="home-name">管理员</span>
           <span id="home-phone" class="zs-top-phone"></span>
+          <button id="password-open" type="button" class="zs-logout">改密码</button>
           <button id="staff-open" type="button" class="zs-logout" hidden>人员</button>
           <button id="logout" type="button" class="zs-logout">退出登录</button>
         </div>
@@ -458,6 +459,29 @@
           <p id="staff-created-text"></p>
         </article>
         <div id="staff-list"></div>
+      </main>
+      <main id="password-view" class="zs-home" hidden>
+        <button id="password-back" type="button" class="zs-back">返回首页</button>
+        <p class="zs-kicker">账号</p>
+        <h1>改密码</h1>
+        <p class="zs-lead">先输入当前密码，再设置新密码。新密码至少 8 位。</p>
+        <form id="password-form" class="zs-form">
+          <label class="zs-field" for="password-current">
+            <span>当前密码</span>
+            <input id="password-current" type="password" autocomplete="current-password" placeholder="输入当前密码" />
+          </label>
+          <label class="zs-field" for="password-next">
+            <span>新密码</span>
+            <input id="password-next" type="password" autocomplete="new-password" placeholder="至少 8 位" />
+          </label>
+          <label class="zs-field" for="password-again">
+            <span>再输入一次新密码</span>
+            <input id="password-again" type="password" autocomplete="new-password" placeholder="再输入一次" />
+          </label>
+          <p id="password-error" class="zs-error" role="alert"></p>
+          <button class="zs-submit" type="submit">保存</button>
+          <p id="password-done" class="zs-lead" hidden>密码已修改。</p>
+        </form>
       </main>
     </div>
     <div id="preview-dialog" class="zs-mask" hidden>
@@ -824,6 +848,7 @@
         closePreview()
         sectionView.hidden = true
         document.querySelector("#staff-view").hidden = true
+        document.querySelector("#password-view").hidden = true
         boardHome.hidden = false
         document.title = "内部首页 · 江苏中舜园林景观有限公司"
       }
@@ -847,6 +872,7 @@
         }
         boardHome.hidden = true
         document.querySelector("#staff-view").hidden = true
+        document.querySelector("#password-view").hidden = true
         sectionView.hidden = false
         document.title = section.title + " · 江苏中舜园林景观有限公司"
       }
@@ -1092,10 +1118,60 @@
         document.querySelector("#staff-error").textContent = ""
         boardHome.hidden = true
         sectionView.hidden = true
+        document.querySelector("#password-view").hidden = true
         staffView.hidden = false
         document.title = "人员 · 江苏中舜园林景观有限公司"
         loadStaff()
       }
+      function showPassword() {
+        if (!currentUser) return
+        closePageDialog()
+        closePreview()
+        document.querySelector("#password-current").value = ""
+        document.querySelector("#password-next").value = ""
+        document.querySelector("#password-again").value = ""
+        document.querySelector("#password-error").textContent = ""
+        document.querySelector("#password-done").hidden = true
+        boardHome.hidden = true
+        sectionView.hidden = true
+        staffView.hidden = true
+        document.querySelector("#password-view").hidden = false
+        document.title = "改密码 · 江苏中舜园林景观有限公司"
+        document.querySelector("#password-current").focus()
+      }
+      document.querySelector("#password-open").addEventListener("click", showPassword)
+      document.querySelector("#password-back").addEventListener("click", showBoards)
+      document.querySelector("#password-form").addEventListener("submit", async (event) => {
+        event.preventDefault()
+        const current = document.querySelector("#password-current").value
+        const next = document.querySelector("#password-next").value
+        const again = document.querySelector("#password-again").value
+        const error = document.querySelector("#password-error")
+        if (!current) {
+          error.textContent = "请输入当前密码"
+          return
+        }
+        if (next.length < 8) {
+          error.textContent = "新密码至少 8 位"
+          return
+        }
+        if (next !== again) {
+          error.textContent = "两次输入的新密码不一致"
+          return
+        }
+        const result = await authPost({ action: "password", token: currentUser.token, current, next })
+        if (!result.ok) {
+          error.textContent = result.data.error || "登录服务暂时连不上，请稍后再试"
+          return
+        }
+        const prefs = loadPrefs()
+        if ((prefs.remember || prefs.auto) && prefs.phone === currentUser.phone) writeLocal(PASSWORD, next)
+        document.querySelector("#password-current").value = ""
+        document.querySelector("#password-next").value = ""
+        document.querySelector("#password-again").value = ""
+        error.textContent = ""
+        document.querySelector("#password-done").hidden = false
+      })
       document.querySelector("#staff-open").addEventListener("click", showStaff)
       document.querySelector("#staff-back").addEventListener("click", showBoards)
       document.querySelector("#staff-phone").addEventListener("input", (event) => {
@@ -1121,7 +1197,7 @@
         }
         document.querySelector("#staff-name").value = ""
         document.querySelector("#staff-phone").value = ""
-        document.querySelector("#staff-created-text").textContent = "已添加" + result.data.name + "（" + result.data.phone + "）。初始密码是 " + result.data.password + "。请告诉对方，离开这个页面后不再显示。"
+        document.querySelector("#staff-created-text").textContent = "已添加" + result.data.name + "（" + result.data.phone + "）。初始密码是 " + result.data.password + "。请告诉对方。对方登录后可以点右上角的改密码。"
         staffCreated.hidden = false
         loadStaff()
       })

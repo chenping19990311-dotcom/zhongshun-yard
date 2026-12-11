@@ -226,6 +226,26 @@ Deno.serve(async (req) => {
       return json(200, { token: await issueToken(phone), name: staff.name, phone: staff.phone, role: staff.role })
     }
 
+    if (body.action === "password") {
+      const phone = await readToken(body.token)
+      if (!phone) return json(401, { error: "请重新登录后再改密码" })
+      const current = String(body.current || "")
+      const next = String(body.next || "")
+      if (!current) return json(400, { error: "请输入当前密码" })
+      if (next.length < 8) return json(400, { error: "新密码至少 8 位" })
+      if (next.length > 64) return json(400, { error: "新密码不要超过 64 位" })
+      if (next === current) return json(400, { error: "新密码要和当前密码不同" })
+      const staff = await findStaff(phone)
+      if (!staff || !(await passwordOk(current, staff.password_hash))) return json(401, { error: "当前密码不正确" })
+      await rest(`staff?phone=eq.${encodeURIComponent(phone)}`, {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ password_hash: await hashPassword(next) }),
+      })
+      await clearFailures(phone)
+      return json(200, { ok: true })
+    }
+
     if (body.action === "list" || body.action === "add" || body.action === "delete") {
       const admin = await requireAdmin(body.token)
       if (!admin) return json(403, { error: "只有管理员可以管理人员" })
