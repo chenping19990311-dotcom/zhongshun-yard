@@ -339,7 +339,7 @@
         <form id="login-form" class="zs-form" novalidate>
           <p class="zs-kicker">内部登录</p>
           <h2>进入工作页</h2>
-          <p class="zs-form-lead">输入手机号和密码。记住账号后，下次会自动填好。</p>
+          <p class="zs-form-lead">输入手机号和密码。人员由管理员添加。记住账号后，下次会自动填好。</p>
           <label class="zs-field" for="zs-phone">
             <span>手机号</span>
             <input id="zs-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="11 位手机号" maxlength="11" />
@@ -379,6 +379,7 @@
         <div class="zs-top-user">
           <span id="home-name">管理员</span>
           <span id="home-phone" class="zs-top-phone"></span>
+          <button id="staff-open" type="button" class="zs-logout" hidden>人员</button>
           <button id="logout" type="button" class="zs-logout">退出登录</button>
         </div>
       </header>
@@ -442,6 +443,22 @@
           <div id="estimate-list"></div>
         </div>
       </main>
+      <main id="staff-view" class="zs-home" hidden>
+        <button id="staff-back" type="button" class="zs-back">返回首页</button>
+        <p class="zs-kicker">人员</p>
+        <h1>人员</h1>
+        <p class="zs-lead">添加姓名和手机号。添加后会给出初始密码，请告诉对方。</p>
+        <form id="staff-form" class="zs-add-row">
+          <input id="staff-name" maxlength="20" placeholder="姓名" />
+          <input id="staff-phone" type="tel" inputmode="numeric" maxlength="11" placeholder="11 位手机号" />
+          <button type="submit">添加</button>
+        </form>
+        <p id="staff-error" class="zs-error" role="alert"></p>
+        <article id="staff-created" class="zs-card" hidden>
+          <p id="staff-created-text"></p>
+        </article>
+        <div id="staff-list"></div>
+      </main>
     </div>
     <div id="preview-dialog" class="zs-mask" hidden>
       <div class="zs-preview">
@@ -469,8 +486,8 @@
     </div>
 
     <script>
-      const STAFF = { phone: "13800138000", name: "管理员" }
-      const PASSWORD_SHA256 = "480ed3d413a8036f377e87d34ef7a21ac5d79d51dd5303db8de47c07de4e969b"
+      const AUTH_URL = "https://gqxkopuhtjtzemaelyxp.supabase.co/functions/v1/staff"
+      const AUTH_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdxeGtvcHVodGp0emVtYWVseXhwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5OTQ3NzYsImV4cCI6MjExMjU3MDc3Nn0.JM_kDimUme5pN4wGTdhAi96FmjlM3cdwGdielPjYeD0"
       const PHONE = "jszs.phone"
       const PASSWORD = "jszs.password"
       const REMEMBER = "jszs.remember"
@@ -507,17 +524,18 @@
           auto,
         }
       }
-      function readSessionPhone() {
+      function readSession() {
         try {
           const raw = sessionStorage.getItem(SESSION)
           if (!raw) return null
           const data = JSON.parse(raw)
-          return data.phone || null
+          if (!data || !data.token) return null
+          return data
         } catch {
           return null
         }
       }
-      function saveLoginChoice(phone, password, remember, auto) {
+      function saveLoginChoice(phone, password, remember, auto, token) {
         const keep = remember || auto
         if (keep) {
           writeLocal(PHONE, phone)
@@ -531,7 +549,7 @@
         writeLocal(AUTO, auto ? "1" : "0")
         try {
           if (auto) sessionStorage.removeItem(SESSION)
-          else sessionStorage.setItem(SESSION, JSON.stringify({ phone }))
+          else sessionStorage.setItem(SESSION, JSON.stringify({ phone, token }))
         } catch { /* ignore */ }
       }
       function disableAutoLogin() {
@@ -543,17 +561,24 @@
         if (digits.length < 7) return digits
         return digits.slice(0, 3) + "****" + digits.slice(-4)
       }
-      async function sha256(text) {
-        const data = new TextEncoder().encode(text)
-        const buf = await crypto.subtle.digest("SHA-256", data)
-        return [...new Uint8Array(buf)].map((byte) => byte.toString(16).padStart(2, "0")).join("")
-      }
-      async function passwordMatches(password) {
-        const digest = await sha256(password)
-        if (digest.length !== PASSWORD_SHA256.length) return false
-        let diff = 0
-        for (let i = 0; i < digest.length; i++) diff |= digest.charCodeAt(i) ^ PASSWORD_SHA256.charCodeAt(i)
-        return diff === 0
+      let currentUser = null
+      async function authPost(body) {
+        let response
+        try {
+          response = await fetch(AUTH_URL, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              apikey: AUTH_KEY,
+              Authorization: "Bearer " + AUTH_KEY,
+            },
+            body: JSON.stringify(body),
+          })
+        } catch {
+          return { ok: false, data: { error: "登录服务暂时连不上，请稍后再试" } }
+        }
+        const data = await response.json().catch(() => ({}))
+        return { ok: response.ok, data }
       }
       function showError(message) {
         errorEl.textContent = message
@@ -798,6 +823,7 @@
         closePageDialog()
         closePreview()
         sectionView.hidden = true
+        document.querySelector("#staff-view").hidden = true
         boardHome.hidden = false
         document.title = "内部首页 · 江苏中舜园林景观有限公司"
       }
@@ -820,18 +846,21 @@
           document.querySelector("#section-lead").textContent = section.lead
         }
         boardHome.hidden = true
+        document.querySelector("#staff-view").hidden = true
         sectionView.hidden = false
         document.title = section.title + " · 江苏中舜园林景观有限公司"
       }
-      function showHome(phone) {
-        const masked = maskPhone(phone)
-        document.querySelector("#home-name").textContent = STAFF.name
-        document.querySelector("#home-phone").textContent = masked
+      function showHome(user) {
+        currentUser = user
+        document.querySelector("#home-name").textContent = user.name
+        document.querySelector("#home-phone").textContent = maskPhone(user.phone)
+        document.querySelector("#staff-open").hidden = user.role !== "admin"
         loginView.hidden = true
         homeView.hidden = false
         showBoards()
       }
       function showLogin(message) {
+        currentUser = null
         homeView.hidden = true
         loginView.hidden = false
         showError(message || "")
@@ -863,15 +892,14 @@
         if (!phone) return showError("请输入手机号")
         if (!/^1\d{10}$/.test(phone)) return showError("请输入 11 位手机号")
         if (!password) return showError("请输入密码")
-        const phoneOk = phone === STAFF.phone
-        const passwordOk = await passwordMatches(password)
-        if (!phoneOk || !passwordOk) return showError("手机号或密码不正确")
+        const result = await authPost({ action: "login", phone, password })
+        if (!result.ok) return showError(result.data.error || "手机号或密码不正确")
         const auto = autoInput.checked
         const remember = rememberInput.checked || auto
-        saveLoginChoice(phone, password, remember, auto)
+        saveLoginChoice(phone, password, remember, auto, result.data.token)
         rememberInput.checked = remember
         showError("")
-        showHome(phone, auto)
+        showHome(result.data)
       })
       document.querySelector("#board-home").addEventListener("click", (event) => {
         const board = event.target.closest("[data-section]")
@@ -1001,19 +1029,124 @@
         togglePassword.setAttribute("aria-label", "显示密码")
         showLogin("")
       })
+      const staffView = document.querySelector("#staff-view")
+      const staffCreated = document.querySelector("#staff-created")
+      function clearStaffPassword() {
+        staffCreated.hidden = true
+        document.querySelector("#staff-created-text").textContent = ""
+      }
+      function renderStaff(people) {
+        const list = document.querySelector("#staff-list")
+        list.replaceChildren()
+        if (!people.length) {
+          const card = document.createElement("article")
+          card.className = "zs-card"
+          const note = document.createElement("p")
+          note.textContent = "还没有人员。在上面输入姓名和手机号后添加。"
+          card.append(note)
+          list.append(card)
+          return
+        }
+        for (const person of people) {
+          const article = document.createElement("article")
+          article.className = "zs-project"
+          const head = document.createElement("div")
+          head.className = "zs-project-head"
+          const name = document.createElement("strong")
+          name.textContent = person.name + "  " + person.phone
+          const role = document.createElement("span")
+          role.className = "zs-muted"
+          role.textContent = person.role === "admin" ? "管理员" : "人员"
+          head.append(name, role)
+          article.append(head)
+          if (person.role !== "admin") {
+            const remove = document.createElement("button")
+            remove.type = "button"
+            remove.className = "zs-text-btn"
+            remove.textContent = "删除"
+            remove.addEventListener("click", () => deleteStaff(person))
+            article.append(remove)
+          }
+          list.append(article)
+        }
+      }
+      async function loadStaff() {
+        const result = await authPost({ action: "list", token: currentUser && currentUser.token })
+        if (!result.ok) {
+          document.querySelector("#staff-error").textContent = result.data.error || "登录服务暂时连不上，请稍后再试"
+          return
+        }
+        if (result.data.token) currentUser.token = result.data.token
+        renderStaff(result.data.people || [])
+      }
+      async function deleteStaff(person) {
+        const result = await authPost({ action: "delete", token: currentUser.token, phone: person.phone })
+        document.querySelector("#staff-error").textContent = result.ok ? "" : (result.data.error || "登录服务暂时连不上，请稍后再试")
+        if (result.ok) loadStaff()
+      }
+      async function showStaff() {
+        if (!currentUser || currentUser.role !== "admin") return
+        closePageDialog()
+        closePreview()
+        clearStaffPassword()
+        document.querySelector("#staff-error").textContent = ""
+        boardHome.hidden = true
+        sectionView.hidden = true
+        staffView.hidden = false
+        document.title = "人员 · 江苏中舜园林景观有限公司"
+        loadStaff()
+      }
+      document.querySelector("#staff-open").addEventListener("click", showStaff)
+      document.querySelector("#staff-back").addEventListener("click", showBoards)
+      document.querySelector("#staff-phone").addEventListener("input", (event) => {
+        event.target.value = event.target.value.replace(/\D/g, "").slice(0, 11)
+      })
+      document.querySelector("#staff-form").addEventListener("submit", async (event) => {
+        event.preventDefault()
+        const name = document.querySelector("#staff-name").value.trim()
+        const phone = document.querySelector("#staff-phone").value.replace(/\D/g, "")
+        document.querySelector("#staff-error").textContent = ""
+        if (!name) {
+          document.querySelector("#staff-error").textContent = "请输入姓名"
+          return
+        }
+        if (!/^1\d{10}$/.test(phone)) {
+          document.querySelector("#staff-error").textContent = "请输入 11 位手机号"
+          return
+        }
+        const result = await authPost({ action: "add", token: currentUser.token, name, phone })
+        if (!result.ok) {
+          document.querySelector("#staff-error").textContent = result.data.error || "登录服务暂时连不上，请稍后再试"
+          return
+        }
+        document.querySelector("#staff-name").value = ""
+        document.querySelector("#staff-phone").value = ""
+        document.querySelector("#staff-created-text").textContent = "已添加" + result.data.name + "（" + result.data.phone + "）。初始密码是 " + result.data.password + "。请告诉对方，离开这个页面后不再显示。"
+        staffCreated.hidden = false
+        loadStaff()
+      })
 
       async function boot() {
         const prefs = loadPrefs()
         fillForm(prefs)
-        if (prefs.auto) {
-          const ok = prefs.phone === STAFF.phone && await passwordMatches(prefs.password)
-          if (ok) showHome(prefs.phone, true)
-          else showLogin("自动登录未通过，请重新输入")
+        if (prefs.auto && prefs.phone && prefs.password) {
+          const result = await authPost({ action: "login", phone: prefs.phone, password: prefs.password })
+          if (result.ok) {
+            saveLoginChoice(prefs.phone, prefs.password, true, true, result.data.token)
+            showHome(result.data)
+          } else showLogin(result.data.error === "手机号或密码不正确" ? "自动登录未通过，请重新输入" : (result.data.error || "自动登录未通过，请重新输入"))
           return
         }
-        const sessionPhone = readSessionPhone()
-        if (sessionPhone === STAFF.phone) showHome(sessionPhone, false)
-        else showLogin("")
+        const session = readSession()
+        if (session) {
+          const result = await authPost({ action: "session", token: session.token })
+          if (result.ok) {
+            saveLoginChoice(result.data.phone, prefs.password, prefs.remember, false, result.data.token)
+            showHome(result.data)
+            return
+          }
+        }
+        showLogin("")
       }
       boot()
     </script>

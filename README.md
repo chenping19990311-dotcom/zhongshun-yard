@@ -4,4 +4,4 @@
 
 正式页面：https://chenping19990311-dotcom.github.io/zhongshun-yard/
 
-密码校验写在页面里。这不是服务器登录。
+登录由 Supabase 的人员服务核对。管理员在页面里添加人员。合同和预结算仍只保存在这台浏览器里。
