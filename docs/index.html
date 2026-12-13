@@ -1133,7 +1133,8 @@
           loadBudgets()
         } else if (isFiles) {
           document.querySelector("#section-title").textContent = section.title
-          document.querySelector("#section-lead").textContent = "可以添加文件。登录的同事都能看到。只能删除自己添加的文件。"
+          document.querySelector("#section-lead").textContent = ""
+          document.querySelector("#section-lead").hidden = true
           document.querySelector("#section-file-error").textContent = ""
           loadSectionFiles(key)
         }
