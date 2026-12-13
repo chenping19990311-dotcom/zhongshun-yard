@@ -172,6 +172,97 @@ async function clearFailures(phone: string) {
   await rest(`staff_lock?phone=eq.${encodeURIComponent(phone)}`, { method: "DELETE" })
 }
 
+const WORK_SECTIONS = ["contract", "estimate", "construction", "finance", "approval"]
+const ESTIMATE_GROUPS = ["tender-doc", "bid-doc", "bid-price", "output", "settle-doc", "settle-price"]
+const FILE_SECTIONS = ["construction", "finance", "approval"]
+const MAX_FILE = 20 * 1024 * 1024
+
+function isUuid(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+}
+
+function encodePath(path: string) {
+  return path.split("/").map(encodeURIComponent).join("/")
+}
+
+async function findNode(id: string) {
+  const rows = await rest(`work_nodes?id=eq.${encodeURIComponent(id)}&select=id,section,kind,parent_id,name,group_key,owner_phone,owner_name,file_type,file_size,storage_path&limit=1`)
+  return Array.isArray(rows) && rows[0] ? rows[0] : null
+}
+
+async function childrenOf(id: string) {
+  const rows = await rest(`work_nodes?parent_id=eq.${encodeURIComponent(id)}&select=id,owner_phone,kind,storage_path`)
+  return Array.isArray(rows) ? rows : []
+}
+
+async function collectTree(id: string) {
+  const all: Array<{ id: string; owner_phone: string; kind: string; storage_path: string | null }> = []
+  const queue = [id]
+  while (queue.length) {
+    const current = queue.shift() as string
+    const kids = await childrenOf(current)
+    for (const kid of kids) {
+      all.push(kid)
+      queue.push(kid.id)
+    }
+  }
+  return all
+}
+
+async function removeStorage(path: string) {
+  const { url, key } = restConfig()
+  await fetch(`${url}/storage/v1/object/work-files/${encodePath(path)}`, {
+    method: "DELETE",
+    headers: { apikey: key, Authorization: `Bearer ${key}` },
+  })
+}
+
+async function signUpload(path: string) {
+  const { url, key } = restConfig()
+  const response = await fetch(`${url}/storage/v1/object/upload/sign/work-files/${encodePath(path)}`, {
+    method: "POST",
+    headers: {
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({}),
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(data?.message || data?.error || "sign failed")
+  const relative = String(data.url || data.signedUrl || data.signedURL || "")
+  if (!relative) throw new Error("sign missing")
+  const uploadUrl = relative.startsWith("http") ? relative : `${url}/storage/v1${relative.startsWith("/") ? "" : "/"}${relative}`
+  return { uploadUrl, token: typeof data.token === "string" ? data.token : "" }
+}
+
+async function signDownload(path: string) {
+  const { url, key } = restConfig()
+  const response = await fetch(`${url}/storage/v1/object/sign/work-files/${encodePath(path)}`, {
+    method: "POST",
+    headers: {
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ expiresIn: 180 }),
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(data?.message || data?.error || "sign failed")
+  const relative = String(data.signedURL || data.signedUrl || data.url || "")
+  if (!relative) throw new Error("sign missing")
+  return relative.startsWith("http") ? relative : `${url}/storage/v1${relative.startsWith("/") ? "" : "/"}${relative}`
+}
+
+async function insertNode(row: Record<string, unknown>) {
+  const rows = await rest("work_nodes", {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify(row),
+  })
+  return Array.isArray(rows) ? rows[0] : rows
+}
+
 function initialPassword() {
   const letters = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz"
   const digits = "23456789"
@@ -291,6 +382,131 @@ Deno.serve(async (req) => {
       if (!quote) return json(404, { error: "没有这份报价" })
       if (staff.role !== "admin" && quote.author_phone !== staff.phone) return json(403, { error: "只能删除自己发布的报价" })
       await rest(`budget_quotes?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" })
+      return json(200, { ok: true })
+    }
+
+    if (body.action === "work-list" || body.action === "work-add" || body.action === "work-file" || body.action === "work-open" || body.action === "work-delete") {
+      const phone = await readToken(body.token)
+      const staff = phone ? await findStaff(phone) : null
+      if (!staff) return json(401, { error: "请重新登录后再操作" })
+
+      if (body.action === "work-list") {
+        const section = String(body.section || "")
+        if (!WORK_SECTIONS.includes(section)) return json(400, { error: "没有这个板块" })
+        const rows = await rest(`work_nodes?section=eq.${encodeURIComponent(section)}&select=id,section,kind,parent_id,name,group_key,owner_phone,owner_name,file_type,file_size,created_at&order=created_at.asc`)
+        return json(200, { nodes: Array.isArray(rows) ? rows : [] })
+      }
+
+      if (body.action === "work-add") {
+        const section = String(body.section || "")
+        const kind = String(body.kind || "")
+        const name = String(body.name || "").trim()
+        if (!name) return json(400, { error: kind === "page" ? "请输入合同页名称" : "请输入名称" })
+        if (name.length > 80) return json(400, { error: "名称不要超过 80 个字" })
+        if (kind === "project" && (section === "contract" || section === "estimate")) {
+          const row = await insertNode({
+            section,
+            kind: "project",
+            parent_id: null,
+            name,
+            owner_phone: staff.phone,
+            owner_name: staff.name,
+          })
+          return json(200, { id: row.id })
+        }
+        if (kind === "page" && section === "contract") {
+          const parentId = String(body.parentId || "")
+          if (!isUuid(parentId)) return json(400, { error: "没有这个工程" })
+          const parent = await findNode(parentId)
+          if (!parent || parent.section !== "contract" || parent.kind !== "project") return json(404, { error: "没有这个工程" })
+          const row = await insertNode({
+            section: "contract",
+            kind: "page",
+            parent_id: parent.id,
+            name,
+            owner_phone: staff.phone,
+            owner_name: staff.name,
+          })
+          return json(200, { id: row.id })
+        }
+        return json(400, { error: "不能这样添加" })
+      }
+
+      if (body.action === "work-file") {
+        const section = String(body.section || "")
+        const name = String(body.name || "").trim()
+        const type = String(body.type || "").slice(0, 120)
+        const size = Number(body.size)
+        const group = String(body.group || "")
+        if (!WORK_SECTIONS.includes(section)) return json(400, { error: "没有这个板块" })
+        if (!name) return json(400, { error: "文件没有名称" })
+        if (name.length > 180) return json(400, { error: "文件名不要超过 180 个字" })
+        if (!Number.isFinite(size) || size < 0) return json(400, { error: "文件大小不正确" })
+        if (size > MAX_FILE) return json(400, { error: "单个文件不能超过 20MB" })
+        let parentId: string | null = null
+        if (section === "contract") {
+          parentId = String(body.parentId || "")
+          if (!isUuid(parentId)) return json(400, { error: "没有这份合同页" })
+          const parent = await findNode(parentId)
+          if (!parent || parent.section !== "contract" || parent.kind !== "page") return json(404, { error: "没有这份合同页" })
+          if (group !== "main" && group !== "sub") return json(400, { error: "附件要放在主合同或分包合同里" })
+        } else if (section === "estimate") {
+          parentId = String(body.parentId || "")
+          if (!isUuid(parentId)) return json(400, { error: "没有这个项目" })
+          const parent = await findNode(parentId)
+          if (!parent || parent.section !== "estimate" || parent.kind !== "project") return json(404, { error: "没有这个项目" })
+          if (!ESTIMATE_GROUPS.includes(group)) return json(400, { error: "附件要放在对应的分类里" })
+        } else if (!FILE_SECTIONS.includes(section)) {
+          return json(400, { error: "不能这样添加" })
+        }
+        const id = crypto.randomUUID()
+        const storagePath = `${section}/${id}`
+        await insertNode({
+          id,
+          section,
+          kind: "file",
+          parent_id: parentId,
+          name,
+          group_key: group || null,
+          owner_phone: staff.phone,
+          owner_name: staff.name,
+          file_type: type,
+          file_size: Math.round(size),
+          storage_path: storagePath,
+        })
+        try {
+          const signed = await signUpload(storagePath)
+          return json(200, { id, uploadUrl: signed.uploadUrl, token: signed.token })
+        } catch (error) {
+          await rest(`work_nodes?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" })
+          throw error
+        }
+      }
+
+      if (body.action === "work-open") {
+        const id = String(body.id || "")
+        if (!isUuid(id)) return json(400, { error: "没有这个文件" })
+        const node = await findNode(id)
+        if (!node || node.kind !== "file" || !node.storage_path) return json(404, { error: "没有这个文件" })
+        const signedUrl = await signDownload(node.storage_path)
+        return json(200, { url: signedUrl, name: node.name, type: node.file_type || "" })
+      }
+
+      const id = String(body.id || "")
+      if (!isUuid(id)) return json(400, { error: "没有这项内容" })
+      const node = await findNode(id)
+      if (!node) return json(404, { error: "没有这项内容" })
+      if (staff.role !== "admin" && node.owner_phone !== staff.phone) return json(403, { error: "只能删除自己添加的内容" })
+      const tree = await collectTree(id)
+      if (staff.role !== "admin" && tree.some((item) => item.owner_phone !== staff.phone)) {
+        return json(403, { error: "下面有别人添加的内容，不能删除" })
+      }
+      for (const item of [...tree].reverse()) {
+        if (item.storage_path) await removeStorage(item.storage_path)
+        await rest(`work_nodes?id=eq.${encodeURIComponent(item.id)}`, { method: "DELETE" })
+      }
+      if (node.storage_path) await removeStorage(node.storage_path)
+      await rest(`work_nodes?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" })
       return json(200, { ok: true })
     }
 

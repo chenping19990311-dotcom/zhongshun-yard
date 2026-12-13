@@ -262,6 +262,10 @@
 .zs-preview img, .zs-preview iframe { width: 100%; max-height: 70vh; border: 0; background: #fff; }
 .zs-preview iframe { height: 70vh; }
 .zs-muted { color: #5e6a62; }
+.zs-owner { color: #5e6a62; font-size: 0.82rem; font-weight: 400; }
+.zs-head-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.zs-name-block { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.zs-file span { overflow-wrap: anywhere; }
 .zs-mask {
   position: fixed;
   inset: 0;
@@ -443,30 +447,35 @@
           <p class="zs-kicker">板块</p>
           <h1 id="section-title"></h1>
           <p id="section-lead" class="zs-lead"></p>
-          <article class="zs-card">
-            <p>这一板块还没有内容。</p>
-          </article>
+          <div class="zs-add-row">
+            <input id="section-file" type="file" multiple hidden />
+            <button id="section-file-add" type="button">添加文件</button>
+          </div>
+          <p id="section-file-error" class="zs-error" role="alert"></p>
+          <div id="section-file-list"></div>
         </div>
         <div id="contract-panel" hidden>
           <button id="contract-back" type="button" class="zs-back">返回首页</button>
           <p class="zs-kicker">合同台账</p>
           <h1>合同</h1>
-          <p class="zs-lead">先添加工程名称，再在工程名称后添加合同页。</p>
+          <p class="zs-lead">先添加工程名称，再在工程名称后添加合同页。登录的同事都能看到。只能删除自己添加的内容。</p>
           <form id="project-form" class="zs-add-row">
             <input id="project-name" maxlength="80" placeholder="输入工程名称" />
             <button type="submit">添加工程</button>
           </form>
+          <p id="contract-error" class="zs-error" role="alert"></p>
           <div id="project-list"></div>
         </div>
         <div id="estimate-panel" hidden>
           <button id="estimate-back" type="button" class="zs-back">返回首页</button>
           <p class="zs-kicker">预结算</p>
           <h1>预结算</h1>
-          <p class="zs-lead">先添加项目名称。每个项目里包含招标文件、投标文件、投标报价、项目过程产值、结算文件和结算报价。</p>
+          <p class="zs-lead">先添加项目名称。每个项目里包含招标文件、投标文件、投标报价、项目过程产值、结算文件和结算报价。登录的同事都能看到。只能删除自己添加的内容。</p>
           <form id="estimate-form" class="zs-add-row">
             <input id="estimate-name" maxlength="80" placeholder="输入项目名称" />
             <button type="submit">添加项目</button>
           </form>
+          <p id="estimate-error" class="zs-error" role="alert"></p>
           <div id="estimate-list"></div>
         </div>
         <div id="budget-panel" hidden>
@@ -673,6 +682,9 @@
       let projects = []
       let dialogProjectId = ""
       let previewUrl = ""
+      let openSection = ""
+      let sectionFiles = []
+      let migrating = null
 
       function openFileDb() {
         return new Promise((resolve, reject) => {
@@ -703,19 +715,196 @@
         return blob
       }
 
-      function loadProjects() {
+      function readLocalList(key) {
         try {
-          const data = JSON.parse(readLocal(PROJECTS) || "[]")
-          projects = Array.isArray(data) ? data.filter((item) => item && item.name) : []
+          const data = JSON.parse(readLocal(key) || "[]")
+          return Array.isArray(data) ? data.filter((item) => item && item.name) : []
         } catch {
-          projects = []
+          return []
         }
       }
-      function saveProjects() {
-        writeLocal(PROJECTS, JSON.stringify(projects))
+      function ownerText(node) {
+        if (!node || !node.owner_name) return ""
+        if (currentUser && node.owner_phone === currentUser.phone) return "我添加的"
+        return node.owner_name + "添加"
       }
-      function newId() {
-        return Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+      function canDelete(node) {
+        if (!currentUser || !node) return false
+        if (currentUser.role === "admin") return true
+        return node.owner_phone === currentUser.phone
+      }
+      function ownerMark(node) {
+        const mark = document.createElement("span")
+        mark.className = "zs-owner"
+        mark.textContent = ownerText(node)
+        return mark
+      }
+      function setSectionError(section, message) {
+        const id = section === "contract" ? "#contract-error" : section === "estimate" ? "#estimate-error" : "#section-file-error"
+        const el = document.querySelector(id)
+        if (el) el.textContent = message || ""
+      }
+      function deleteButton(node, section) {
+        const remove = document.createElement("button")
+        remove.type = "button"
+        remove.className = "zs-text-btn"
+        remove.textContent = "删除"
+        remove.addEventListener("click", () => deleteWork(node, section))
+        return remove
+      }
+      async function deleteWork(node, section) {
+        const result = await authPost({ action: "work-delete", token: currentUser.token, id: node.id })
+        setSectionError(section, result.ok ? "" : (result.data.error || "登录服务暂时连不上，请稍后再试"))
+        if (!result.ok) return
+        if (section === "contract") await loadProjects()
+        else if (section === "estimate") await loadEstimates()
+        else await loadSectionFiles(section)
+      }
+      function readFolds() {
+        try { return JSON.parse(readLocal("jszs.folds") || "{}") || {} } catch { return {} }
+      }
+      function isFolded(id) {
+        return !!readFolds()[id]
+      }
+      function setFolded(id, value) {
+        const map = readFolds()
+        map[id] = value
+        writeLocal("jszs.folds", JSON.stringify(map))
+      }
+      function mapFile(file, section) {
+        return {
+          ...file,
+          type: file.file_type || "",
+          group: file.group_key || (section === "contract" ? "main" : ""),
+          section,
+        }
+      }
+      function assembleContract(nodes) {
+        return nodes.filter((item) => item.kind === "project").map((project) => ({
+          ...project,
+          section: "contract",
+          pages: nodes.filter((item) => item.kind === "page" && item.parent_id === project.id).map((page) => ({
+            ...page,
+            section: "contract",
+            files: nodes.filter((item) => item.kind === "file" && item.parent_id === page.id).map((file) => mapFile(file, "contract")),
+          })),
+        }))
+      }
+      function assembleEstimate(nodes) {
+        return nodes.filter((item) => item.kind === "project").map((project) => ({
+          ...project,
+          section: "estimate",
+          files: nodes.filter((item) => item.kind === "file" && item.parent_id === project.id).map((file) => mapFile(file, "estimate")),
+        }))
+      }
+      async function uploadWorkFile(section, parentId, file, group) {
+        if (file.size > 20 * 1024 * 1024) return { ok: false, data: { error: "超过 20MB 的文件没有添加" } }
+        const created = await authPost({
+          action: "work-file",
+          token: currentUser.token,
+          section,
+          parentId,
+          name: file.name,
+          type: file.type || "",
+          size: file.size,
+          group: group || "",
+        })
+        if (!created.ok) return created
+        const headers = {
+          "Content-Type": file.type || "application/octet-stream",
+          "x-upsert": "false",
+        }
+        if (created.data.token) headers.Authorization = "Bearer " + created.data.token
+        let put = await fetch(created.data.uploadUrl, { method: "PUT", headers, body: file })
+        if (!put.ok) put = await fetch(created.data.uploadUrl, { method: "POST", headers, body: file })
+        if (!put.ok) {
+          await authPost({ action: "work-delete", token: currentUser.token, id: created.data.id })
+          return { ok: false, data: { error: "文件没有传上去，请再试一次" } }
+        }
+        return { ok: true, data: created.data }
+      }
+      function readMigrated() {
+        try { return JSON.parse(readLocal("jszs.migratedIds") || "{}") || {} } catch { return {} }
+      }
+      function writeMigrated(map) {
+        writeLocal("jszs.migratedIds", JSON.stringify(map))
+      }
+      async function migrateLocalWork() {
+        if (readLocal("jszs.sharedMigrated") === "1") return
+        if (migrating) return migrating
+        migrating = doMigrate().finally(() => { migrating = null })
+        return migrating
+      }
+      async function doMigrate() {
+        const done = readMigrated()
+        const localProjects = readLocalList(PROJECTS)
+        const localEstimates = readLocalList(ESTIMATES)
+        for (const project of localProjects) {
+          let projectId = done[project.id]
+          if (!projectId) {
+            const created = await authPost({ action: "work-add", token: currentUser.token, section: "contract", kind: "project", name: project.name })
+            if (!created.ok || !created.data.id) return
+            projectId = created.data.id
+            done[project.id] = projectId
+            writeMigrated(done)
+          }
+          for (const page of project.pages || []) {
+            if (!page || !page.name) continue
+            const pageKey = page.id || (project.id + ":" + page.name)
+            let pageId = done[pageKey]
+            if (!pageId) {
+              const created = await authPost({ action: "work-add", token: currentUser.token, section: "contract", kind: "page", parentId: projectId, name: page.name })
+              if (!created.ok || !created.data.id) return
+              pageId = created.data.id
+              done[pageKey] = pageId
+              writeMigrated(done)
+            }
+            for (const file of page.files || []) {
+              if (!file || !file.id || done[file.id]) continue
+              const blob = await getFile(file.id)
+              if (blob) {
+                const named = new File([blob], file.name || "附件", { type: file.type || blob.type || "" })
+                const uploaded = await uploadWorkFile("contract", pageId, named, file.group === "sub" ? "sub" : "main")
+                if (!uploaded.ok) return
+              }
+              done[file.id] = "1"
+              writeMigrated(done)
+            }
+          }
+        }
+        for (const project of localEstimates) {
+          let projectId = done["e:" + project.id]
+          if (!projectId) {
+            const created = await authPost({ action: "work-add", token: currentUser.token, section: "estimate", kind: "project", name: project.name })
+            if (!created.ok || !created.data.id) return
+            projectId = created.data.id
+            done["e:" + project.id] = projectId
+            writeMigrated(done)
+          }
+          for (const file of project.files || []) {
+            if (!file || !file.id || done["e:" + file.id]) continue
+            const blob = await getFile(file.id)
+            if (blob) {
+              const group = ESTIMATE_GROUPS.some((item) => item[0] === file.group) ? file.group : "tender-doc"
+              const named = new File([blob], file.name || "附件", { type: file.type || blob.type || "" })
+              const uploaded = await uploadWorkFile("estimate", projectId, named, group)
+              if (!uploaded.ok) return
+            }
+            done["e:" + file.id] = "1"
+            writeMigrated(done)
+          }
+        }
+        writeLocal("jszs.sharedMigrated", "1")
+      }
+      async function loadProjects() {
+        await migrateLocalWork()
+        const result = await authPost({ action: "work-list", token: currentUser && currentUser.token, section: "contract" })
+        if (!result.ok) {
+          setSectionError("contract", result.data.error || "登录服务暂时连不上，请稍后再试")
+          return
+        }
+        projects = assembleContract(result.data.nodes || [])
+        renderProjects()
       }
       function renderProjects() {
         const list = document.querySelector("#project-list")
@@ -734,14 +923,21 @@
           article.className = "zs-project"
           const head = document.createElement("div")
           head.className = "zs-project-head"
+          const nameBlock = document.createElement("div")
+          nameBlock.className = "zs-name-block"
           const name = document.createElement("strong")
           name.textContent = project.name
+          nameBlock.append(name, ownerMark(project))
+          const actions = document.createElement("div")
+          actions.className = "zs-head-actions"
           const add = document.createElement("button")
           add.type = "button"
           add.className = "zs-text-btn"
           add.textContent = "添加合同页"
           add.addEventListener("click", () => openPageDialog(project.id))
-          head.append(name, add)
+          actions.append(add)
+          if (canDelete(project)) actions.append(deleteButton(project, "contract"))
+          head.append(nameBlock, actions)
           const pages = document.createElement("ul")
           pages.className = "zs-page-list"
           const items = project.pages || []
@@ -754,8 +950,15 @@
             for (const page of items) {
               const item = document.createElement("li")
               const title = document.createElement("div")
-              title.className = "zs-page-name"
-              title.textContent = page.name
+              title.className = "zs-page-row"
+              const titleText = document.createElement("div")
+              titleText.className = "zs-name-block"
+              const pageName = document.createElement("div")
+              pageName.className = "zs-page-name"
+              pageName.textContent = page.name
+              titleText.append(pageName, ownerMark(page))
+              title.append(titleText)
+              if (canDelete(page)) title.append(deleteButton(page, "contract"))
               item.append(title, contractGroup(page, "main", "主合同"), contractGroup(page, "sub", "分包合同"))
               pages.append(item)
             }
@@ -816,12 +1019,17 @@
             line.className = "zs-file"
             const fileName = document.createElement("span")
             fileName.textContent = file.name
+            const actions = document.createElement("div")
+            actions.className = "zs-head-actions"
+            actions.append(ownerMark(file))
             const preview = document.createElement("button")
             preview.type = "button"
             preview.className = "zs-text-btn"
             preview.textContent = "预览"
             preview.addEventListener("click", () => previewFile(file))
-            line.append(fileName, preview)
+            actions.append(preview)
+            if (canDelete(file)) actions.append(deleteButton(file, file.section || "contract"))
+            line.append(fileName, actions)
             list.append(line)
           }
         }
@@ -832,20 +1040,16 @@
         const chosen = [...input.files]
         input.value = ""
         if (!chosen.length) return
-        page.files = page.files || []
+        const section = page.section
+        let message = ""
         for (const file of chosen) {
-          if (file.size > 20 * 1024 * 1024) continue
-          const id = newId()
-          await putFile(id, file)
-          page.files.push({ id, name: file.name, type: file.type || "", group })
+          const result = await uploadWorkFile(section, page.id || null, file, group)
+          if (!result.ok) message = result.data?.error || "文件没有传上去，请再试一次"
         }
-        if (estimates.includes(page)) {
-          saveEstimates()
-          renderEstimates()
-        } else {
-          saveProjects()
-          renderProjects()
-        }
+        setSectionError(section, message)
+        if (section === "contract") await loadProjects()
+        else if (section === "estimate") await loadEstimates()
+        else await loadSectionFiles(section)
       }
       function closePreview() {
         previewDialog.hidden = true
@@ -856,7 +1060,22 @@
         }
       }
       async function previewFile(file) {
-        const blob = await getFile(file.id)
+        let blob = null
+        if (file.owner_phone) {
+          const result = await authPost({ action: "work-open", token: currentUser.token, id: file.id })
+          if (!result.ok || !result.data.url) {
+            setSectionError(file.section || openSection || "contract", result.data.error || "这个附件暂时打不开")
+            return
+          }
+          const response = await fetch(result.data.url)
+          if (!response.ok) {
+            setSectionError(file.section || "contract", "这个附件暂时打不开")
+            return
+          }
+          blob = await response.blob()
+        } else {
+          blob = await getFile(file.id)
+        }
         if (!blob) return
         closePreview()
         previewUrl = URL.createObjectURL(blob)
@@ -900,21 +1119,23 @@
         const isContract = key === "contract"
         const isEstimate = key === "estimate"
         const isBudget = key === "budget"
-        sectionGeneric.hidden = isContract || isEstimate || isBudget
+        const isFiles = key === "construction" || key === "finance" || key === "approval"
+        openSection = key
+        sectionGeneric.hidden = !isFiles
         contractPanel.hidden = !isContract
         estimatePanel.hidden = !isEstimate
         budgetPanel.hidden = !isBudget
         if (isContract) {
           loadProjects()
-          renderProjects()
         } else if (isEstimate) {
           loadEstimates()
-          renderEstimates()
         } else if (isBudget) {
           loadBudgets()
-        } else {
+        } else if (isFiles) {
           document.querySelector("#section-title").textContent = section.title
-          document.querySelector("#section-lead").textContent = section.lead
+          document.querySelector("#section-lead").textContent = "可以添加文件。登录的同事都能看到。只能删除自己添加的文件。"
+          document.querySelector("#section-file-error").textContent = ""
+          loadSectionFiles(key)
         }
         boardHome.hidden = true
         document.querySelector("#staff-view").hidden = true
@@ -990,16 +1211,61 @@
         ["settle-price", "结算报价"],
       ]
       let estimates = []
-      function loadEstimates() {
-        try {
-          const data = JSON.parse(readLocal(ESTIMATES) || "[]")
-          estimates = Array.isArray(data) ? data.filter((item) => item && item.name) : []
-        } catch {
-          estimates = []
+      async function loadEstimates() {
+        await migrateLocalWork()
+        const result = await authPost({ action: "work-list", token: currentUser && currentUser.token, section: "estimate" })
+        if (!result.ok) {
+          setSectionError("estimate", result.data.error || "登录服务暂时连不上，请稍后再试")
+          return
         }
+        estimates = assembleEstimate(result.data.nodes || [])
+        renderEstimates()
       }
-      function saveEstimates() {
-        writeLocal(ESTIMATES, JSON.stringify(estimates))
+      async function loadSectionFiles(section) {
+        const result = await authPost({ action: "work-list", token: currentUser && currentUser.token, section })
+        if (!result.ok) {
+          setSectionError(section, result.data.error || "登录服务暂时连不上，请稍后再试")
+          return
+        }
+        sectionFiles = (result.data.nodes || []).filter((item) => item.kind === "file").map((file) => mapFile(file, section))
+        renderSectionFiles()
+      }
+      function renderSectionFiles() {
+        const list = document.querySelector("#section-file-list")
+        list.replaceChildren()
+        if (!sectionFiles.length) {
+          const card = document.createElement("article")
+          card.className = "zs-card"
+          const note = document.createElement("p")
+          note.textContent = "还没有文件。可以在上面添加。"
+          card.append(note)
+          list.append(card)
+          return
+        }
+        const article = document.createElement("article")
+        article.className = "zs-project"
+        const files = document.createElement("div")
+        files.className = "zs-files"
+        for (const file of sectionFiles) {
+          const line = document.createElement("div")
+          line.className = "zs-file"
+          const fileName = document.createElement("span")
+          fileName.textContent = file.name
+          const actions = document.createElement("div")
+          actions.className = "zs-head-actions"
+          actions.append(ownerMark(file))
+          const preview = document.createElement("button")
+          preview.type = "button"
+          preview.className = "zs-text-btn"
+          preview.textContent = "预览"
+          preview.addEventListener("click", () => previewFile(file))
+          actions.append(preview)
+          if (canDelete(file)) actions.append(deleteButton(file, file.section))
+          line.append(fileName, actions)
+          files.append(line)
+        }
+        article.append(files)
+        list.append(article)
       }
       function renderEstimates() {
         const list = document.querySelector("#estimate-list")
@@ -1027,18 +1293,24 @@
           const body = document.createElement("div")
           body.className = "zs-fold-body"
           function applyFold() {
-            const collapsed = !!project.collapsed
+            const collapsed = isFolded(project.id)
             article.classList.toggle("is-collapsed", collapsed)
             toggle.setAttribute("aria-expanded", collapsed ? "false" : "true")
             toggle.setAttribute("aria-label", collapsed ? "展开" : "收起")
           }
           toggle.addEventListener("click", () => {
-            project.collapsed = !project.collapsed
-            saveEstimates()
+            setFolded(project.id, !isFolded(project.id))
             applyFold()
           })
           applyFold()
-          head.append(name, toggle)
+          const nameBlock = document.createElement("div")
+          nameBlock.className = "zs-name-block"
+          nameBlock.append(name, ownerMark(project))
+          const actions = document.createElement("div")
+          actions.className = "zs-head-actions"
+          actions.append(toggle)
+          if (canDelete(project)) actions.append(deleteButton(project, "estimate"))
+          head.append(nameBlock, actions)
           for (const [group, label] of ESTIMATE_GROUPS) {
             body.append(contractGroup(project, group, label))
           }
@@ -1047,27 +1319,35 @@
         }
       }
       document.querySelector("#estimate-back").addEventListener("click", showBoards)
-      document.querySelector("#estimate-form").addEventListener("submit", (event) => {
+      document.querySelector("#estimate-form").addEventListener("submit", async (event) => {
         event.preventDefault()
         const input = document.querySelector("#estimate-name")
         const name = input.value.trim()
         if (!name) return
-        estimates.push({ id: newId(), name, files: [] })
-        saveEstimates()
+        const result = await authPost({ action: "work-add", token: currentUser.token, section: "estimate", kind: "project", name })
+        if (!result.ok) {
+          setSectionError("estimate", result.data.error || "登录服务暂时连不上，请稍后再试")
+          return
+        }
         input.value = ""
-        renderEstimates()
+        setSectionError("estimate", "")
+        await loadEstimates()
       })
-      document.querySelector("#project-form").addEventListener("submit", (event) => {
+      document.querySelector("#project-form").addEventListener("submit", async (event) => {
         event.preventDefault()
         const input = document.querySelector("#project-name")
         const name = input.value.trim()
         if (!name) return
-        projects.push({ id: newId(), name, pages: [] })
-        saveProjects()
+        const result = await authPost({ action: "work-add", token: currentUser.token, section: "contract", kind: "project", name })
+        if (!result.ok) {
+          setSectionError("contract", result.data.error || "登录服务暂时连不上，请稍后再试")
+          return
+        }
         input.value = ""
-        renderProjects()
+        setSectionError("contract", "")
+        await loadProjects()
       })
-      document.querySelector("#page-form").addEventListener("submit", (event) => {
+      document.querySelector("#page-form").addEventListener("submit", async (event) => {
         event.preventDefault()
         const input = document.querySelector("#page-name")
         const name = input.value.trim()
@@ -1077,11 +1357,19 @@
           return
         }
         if (!project) return
-        project.pages = project.pages || []
-        project.pages.push({ id: newId(), name })
-        saveProjects()
-        renderProjects()
+        const result = await authPost({ action: "work-add", token: currentUser.token, section: "contract", kind: "page", parentId: project.id, name })
+        if (!result.ok) {
+          document.querySelector("#page-error").textContent = result.data.error || "登录服务暂时连不上，请稍后再试"
+          return
+        }
         closePageDialog()
+        await loadProjects()
+      })
+      document.querySelector("#section-file-add").addEventListener("click", () => {
+        document.querySelector("#section-file").click()
+      })
+      document.querySelector("#section-file").addEventListener("change", (event) => {
+        addAttachments({ id: null, section: openSection }, event.target, "")
       })
       document.querySelector("#page-cancel").addEventListener("click", closePageDialog)
       pageDialog.addEventListener("click", (event) => {
