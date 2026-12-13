@@ -194,7 +194,7 @@ Deno.serve(async (req) => {
   let body: Record<string, unknown>
   try {
     const text = await req.text()
-    if (text.length > 4000) return json(400, { error: "请输入手机号" })
+    if (text.length > 250000) return json(400, { error: "报价内容不要超过 2 万字" })
     body = JSON.parse(text)
   } catch {
     return json(400, { error: "请输入手机号" })
@@ -243,6 +243,54 @@ Deno.serve(async (req) => {
         body: JSON.stringify({ password_hash: await hashPassword(next) }),
       })
       await clearFailures(phone)
+      return json(200, { ok: true })
+    }
+
+    if (body.action === "quotes" || body.action === "quote-add" || body.action === "quote-delete") {
+      const phone = await readToken(body.token)
+      const staff = phone ? await findStaff(phone) : null
+      if (!staff) return json(401, { error: "请重新登录后再查看预算报价" })
+
+      if (body.action === "quotes") {
+        const rows = await rest("budget_quotes?select=id,name,content,total,author_name,author_phone,created_at&order=created_at.desc")
+        return json(200, { quotes: Array.isArray(rows) ? rows : [] })
+      }
+
+      if (body.action === "quote-add") {
+        const name = String(body.name || "").trim()
+        const content = String(body.content || "").trim()
+        if (!name) return json(400, { error: "请输入工程名称" })
+        if (name.length > 80) return json(400, { error: "工程名称不要超过 80 个字" })
+        if (!content) return json(400, { error: "请贴上报价内容" })
+        if (content.length > 20000) return json(400, { error: "报价内容不要超过 2 万字" })
+        let total: number | null = null
+        const rawTotal = String(body.total ?? "").trim()
+        if (rawTotal) {
+          const amount = Number(rawTotal.replace(/,/g, ""))
+          if (!Number.isFinite(amount) || amount < 0) return json(400, { error: "含税总价请填数字" })
+          total = Math.round(amount * 100) / 100
+        }
+        await rest("budget_quotes", {
+          method: "POST",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({
+            name,
+            content,
+            total,
+            author_phone: staff.phone,
+            author_name: staff.name,
+          }),
+        })
+        return json(200, { ok: true })
+      }
+
+      const id = String(body.id || "")
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return json(400, { error: "没有这份报价" })
+      const rows = await rest(`budget_quotes?id=eq.${encodeURIComponent(id)}&select=id,author_phone&limit=1`)
+      const quote = Array.isArray(rows) ? rows[0] : null
+      if (!quote) return json(404, { error: "没有这份报价" })
+      if (staff.role !== "admin" && quote.author_phone !== staff.phone) return json(403, { error: "只能删除自己发布的报价" })
+      await rest(`budget_quotes?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" })
       return json(200, { ok: true })
     }
 

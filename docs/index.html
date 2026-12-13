@@ -280,10 +280,32 @@
   .zs-add-row { flex-direction: column; }
   .zs-project-head { align-items: flex-start; flex-direction: column; }
 }
+.zs-quote-form { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 18px; }
+.zs-quote-form input, .zs-quote-form textarea {
+  width: 100%;
+  border: 1px solid #d5d0c6;
+  border-radius: 12px;
+  background: #fffcf7;
+  padding: 12px 14px;
+  font: inherit;
+}
+.zs-quote-form input { height: 48px; padding: 0 14px; }
+.zs-quote-form textarea { min-height: 160px; resize: vertical; }
+.zs-quote-form button {
+  align-self: flex-start;
+  border: 0;
+  border-radius: 12px;
+  background: #1e6b45;
+  color: #f6f3ec;
+  padding: 0 16px;
+  height: 48px;
+  cursor: pointer;
+  font-weight: 700;
+}
+.zs-quote-content { white-space: pre-wrap; margin: 10px 0 0; color: #3d4942; }
 @media (min-width: 800px) {
   .zs-boards { grid-template-columns: repeat(6, 1fr); }
-  .zs-board:nth-child(-n + 3) { grid-column: span 2; }
-  .zs-board:nth-child(n + 4) { grid-column: span 3; }
+  .zs-board { grid-column: span 2; }
 }
       @media (min-width: 800px) {
         .zs-grid { grid-template-columns: 0.8fr 1.2fr; }
@@ -397,6 +419,10 @@
             <strong>预结算</strong>
             <span>预算、结算与造价</span>
           </button>
+          <button type="button" class="zs-board" data-section="budget">
+            <strong>预算报价</strong>
+            <span>报价完成后的内容</span>
+          </button>
           <button type="button" class="zs-board" data-section="contract">
             <strong>合同</strong>
             <span>合同台账</span>
@@ -442,6 +468,20 @@
             <button type="submit">添加项目</button>
           </form>
           <div id="estimate-list"></div>
+        </div>
+        <div id="budget-panel" hidden>
+          <button id="budget-back" type="button" class="zs-back">返回首页</button>
+          <p class="zs-kicker">预算报价</p>
+          <h1>预算报价</h1>
+          <p class="zs-lead">报价完成后发布到这里。公司人员登录后都能看到同一份内容。</p>
+          <form id="budget-form" class="zs-quote-form">
+            <input id="budget-name" maxlength="80" placeholder="工程名称" />
+            <input id="budget-total" inputmode="decimal" placeholder="含税总价，可以不填" />
+            <textarea id="budget-content" maxlength="20000" placeholder="把报价完的内容贴在这里"></textarea>
+            <button type="submit">发布</button>
+          </form>
+          <p id="budget-error" class="zs-error" role="alert"></p>
+          <div id="budget-list"></div>
         </div>
       </main>
       <main id="staff-view" class="zs-home" hidden>
@@ -616,6 +656,7 @@
       const SECTIONS = {
         construction: { title: "工程施工", lead: "施工项目与现场安排。" },
         estimate: { title: "预结算", lead: "预算、结算与造价。" },
+        budget: { title: "预算报价", lead: "报价完成后的内容。" },
         contract: { title: "合同", lead: "合同台账。" },
         finance: { title: "财务", lead: "收支与款项。" },
         approval: { title: "审批流程", lead: "待办与审批。" },
@@ -625,6 +666,7 @@
       const sectionView = document.querySelector("#section-view")
       const contractPanel = document.querySelector("#contract-panel")
       const estimatePanel = document.querySelector("#estimate-panel")
+      const budgetPanel = document.querySelector("#budget-panel")
       const sectionGeneric = document.querySelector("#section-generic")
       const pageDialog = document.querySelector("#page-dialog")
       const previewDialog = document.querySelector("#preview-dialog")
@@ -857,15 +899,19 @@
         if (!section) return
         const isContract = key === "contract"
         const isEstimate = key === "estimate"
-        sectionGeneric.hidden = isContract || isEstimate
+        const isBudget = key === "budget"
+        sectionGeneric.hidden = isContract || isEstimate || isBudget
         contractPanel.hidden = !isContract
         estimatePanel.hidden = !isEstimate
+        budgetPanel.hidden = !isBudget
         if (isContract) {
           loadProjects()
           renderProjects()
         } else if (isEstimate) {
           loadEstimates()
           renderEstimates()
+        } else if (isBudget) {
+          loadBudgets()
         } else {
           document.querySelector("#section-title").textContent = section.title
           document.querySelector("#section-lead").textContent = section.lead
@@ -1200,6 +1246,93 @@
         document.querySelector("#staff-created-text").textContent = "已添加" + result.data.name + "（" + result.data.phone + "）。初始密码是 " + result.data.password + "。请告诉对方。对方登录后可以点右上角的改密码。"
         staffCreated.hidden = false
         loadStaff()
+      })
+
+      function moneyText(value) {
+        const amount = Number(value)
+        if (!Number.isFinite(amount)) return ""
+        return amount.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " 元"
+      }
+      function renderBudgets(quotes) {
+        const list = document.querySelector("#budget-list")
+        list.replaceChildren()
+        if (!quotes.length) {
+          const card = document.createElement("article")
+          card.className = "zs-card"
+          const note = document.createElement("p")
+          note.textContent = "还没有预算报价。报价完成后在上面发布，登录的同事都能看到。"
+          card.append(note)
+          list.append(card)
+          return
+        }
+        for (const quote of quotes) {
+          const article = document.createElement("article")
+          article.className = "zs-project"
+          const head = document.createElement("div")
+          head.className = "zs-project-head"
+          const name = document.createElement("strong")
+          name.textContent = quote.name
+          const total = document.createElement("span")
+          total.textContent = quote.total == null ? "" : moneyText(quote.total)
+          head.append(name, total)
+          const meta = document.createElement("p")
+          meta.className = "zs-muted"
+          const when = quote.created_at ? new Date(quote.created_at).toLocaleString("zh-CN", { hour12: false }) : ""
+          meta.textContent = [quote.author_name, when].filter(Boolean).join(" · ")
+          const body = document.createElement("p")
+          body.className = "zs-quote-content"
+          body.textContent = quote.content
+          article.append(head, meta, body)
+          if (currentUser && (currentUser.role === "admin" || currentUser.phone === quote.author_phone)) {
+            const remove = document.createElement("button")
+            remove.type = "button"
+            remove.className = "zs-text-btn"
+            remove.textContent = "删除"
+            remove.addEventListener("click", () => deleteBudget(quote.id))
+            article.append(remove)
+          }
+          list.append(article)
+        }
+      }
+      async function loadBudgets() {
+        const result = await authPost({ action: "quotes", token: currentUser && currentUser.token })
+        if (!result.ok) {
+          document.querySelector("#budget-error").textContent = result.data.error || "登录服务暂时连不上，请稍后再试"
+          return
+        }
+        document.querySelector("#budget-error").textContent = ""
+        renderBudgets(result.data.quotes || [])
+      }
+      async function deleteBudget(id) {
+        const result = await authPost({ action: "quote-delete", token: currentUser.token, id })
+        document.querySelector("#budget-error").textContent = result.ok ? "" : (result.data.error || "登录服务暂时连不上，请稍后再试")
+        if (result.ok) loadBudgets()
+      }
+      document.querySelector("#budget-back").addEventListener("click", showBoards)
+      document.querySelector("#budget-form").addEventListener("submit", async (event) => {
+        event.preventDefault()
+        const name = document.querySelector("#budget-name").value.trim()
+        const total = document.querySelector("#budget-total").value.trim()
+        const content = document.querySelector("#budget-content").value.trim()
+        const error = document.querySelector("#budget-error")
+        if (!name) {
+          error.textContent = "请输入工程名称"
+          return
+        }
+        if (!content) {
+          error.textContent = "请贴上报价内容"
+          return
+        }
+        const result = await authPost({ action: "quote-add", token: currentUser.token, name, total, content })
+        if (!result.ok) {
+          error.textContent = result.data.error || "登录服务暂时连不上，请稍后再试"
+          return
+        }
+        document.querySelector("#budget-name").value = ""
+        document.querySelector("#budget-total").value = ""
+        document.querySelector("#budget-content").value = ""
+        error.textContent = ""
+        loadBudgets()
       })
 
       async function boot() {
