@@ -148,6 +148,29 @@ async function requireAdmin(token: unknown) {
   return staff
 }
 
+const APPROVAL_AUTHORIZERS = ["丁茜", "刘明和"]
+const ACCESS_MS = 48 * 60 * 60 * 1000
+
+function isAuthorizer(staff: { name?: string }) {
+  return APPROVAL_AUTHORIZERS.includes(String(staff.name || "").trim())
+}
+
+async function approvalGrant(phone: string) {
+  const now = encodeURIComponent(new Date().toISOString())
+  const rows = await rest(`section_access?section=eq.approval&phone=eq.${encodeURIComponent(phone)}&status=eq.approved&expires_at=gt.${now}&select=id,expires_at&order=expires_at.desc&limit=1`)
+  return Array.isArray(rows) && rows[0] ? rows[0] : null
+}
+
+async function approvalAllowed(staff: { phone: string; name?: string }) {
+  if (isAuthorizer(staff)) return true
+  return !!(await approvalGrant(staff.phone))
+}
+
+async function latestAccess(phone: string) {
+  const rows = await rest(`section_access?section=eq.approval&phone=eq.${encodeURIComponent(phone)}&select=id,status,expires_at,requested_at&order=requested_at.desc&limit=1`)
+  return Array.isArray(rows) && rows[0] ? rows[0] : null
+}
+
 async function locked(phone: string) {
   const rows = await rest(`staff_lock?phone=eq.${encodeURIComponent(phone)}&select=failures,locked_until&limit=1`)
   const row = Array.isArray(rows) ? rows[0] : null
@@ -385,6 +408,75 @@ Deno.serve(async (req) => {
       return json(200, { ok: true })
     }
 
+    if (body.action === "access-status" || body.action === "access-request" || body.action === "access-pending" || body.action === "access-decide") {
+      const phone = await readToken(body.token)
+      const staff = phone ? await findStaff(phone) : null
+      if (!staff) return json(401, { error: "请重新登录后再操作" })
+
+      if (body.action === "access-status") {
+        const grant = isAuthorizer(staff) ? null : await approvalGrant(staff.phone)
+        const latest = isAuthorizer(staff) ? null : await latestAccess(staff.phone)
+        return json(200, {
+          allowed: isAuthorizer(staff) || !!grant,
+          authorizer: isAuthorizer(staff),
+          pending: latest?.status === "pending",
+          denied: latest?.status === "denied",
+          expiresAt: grant?.expires_at || "",
+        })
+      }
+
+      if (body.action === "access-request") {
+        if (await approvalAllowed(staff)) return json(200, { allowed: true, pending: false })
+        const latest = await latestAccess(staff.phone)
+        if (latest?.status === "pending") return json(200, { allowed: false, pending: true })
+        await rest("section_access", {
+          method: "POST",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({
+            section: "approval",
+            phone: staff.phone,
+            name: staff.name,
+            status: "pending",
+          }),
+        })
+        return json(200, { allowed: false, pending: true })
+      }
+
+      if (!isAuthorizer(staff)) return json(403, { error: "只有丁茜或刘明和可以授权" })
+
+      if (body.action === "access-pending") {
+        const rows = await rest("section_access?section=eq.approval&status=eq.pending&select=id,name,phone,requested_at&order=requested_at.asc")
+        const requests = (Array.isArray(rows) ? rows : []).map((row) => ({
+          id: row.id,
+          name: row.name,
+          phone: row.phone,
+          requestedAt: row.requested_at,
+        }))
+        return json(200, { requests })
+      }
+
+      const id = String(body.id || "")
+      const decision = String(body.decision || "")
+      if (!isUuid(id)) return json(400, { error: "没有这条申请" })
+      if (decision !== "approve" && decision !== "deny") return json(400, { error: "请选择同意或不同意" })
+      const rows = await rest(`section_access?id=eq.${encodeURIComponent(id)}&select=id,status&limit=1`)
+      const request = Array.isArray(rows) ? rows[0] : null
+      if (!request || request.status !== "pending") return json(404, { error: "没有这条申请" })
+      const decidedAt = new Date()
+      await rest(`section_access?id=eq.${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({
+          status: decision === "approve" ? "approved" : "denied",
+          decided_at: decidedAt.toISOString(),
+          decided_by_phone: staff.phone,
+          decided_by_name: staff.name,
+          expires_at: decision === "approve" ? new Date(decidedAt.getTime() + ACCESS_MS).toISOString() : null,
+        }),
+      })
+      return json(200, { ok: true })
+    }
+
     if (body.action === "work-list" || body.action === "work-add" || body.action === "work-file" || body.action === "work-open" || body.action === "work-delete") {
       const phone = await readToken(body.token)
       const staff = phone ? await findStaff(phone) : null
@@ -393,6 +485,7 @@ Deno.serve(async (req) => {
       if (body.action === "work-list") {
         const section = String(body.section || "")
         if (!WORK_SECTIONS.includes(section)) return json(400, { error: "没有这个板块" })
+        if (section === "approval" && !(await approvalAllowed(staff))) return json(403, { error: "需要丁茜或刘明和授权后才能查看", needAccess: true })
         const rows = await rest(`work_nodes?section=eq.${encodeURIComponent(section)}&select=id,section,kind,parent_id,name,group_key,owner_phone,owner_name,file_type,file_size,created_at&order=created_at.asc`)
         return json(200, { nodes: Array.isArray(rows) ? rows : [] })
       }
@@ -439,6 +532,7 @@ Deno.serve(async (req) => {
         const size = Number(body.size)
         const group = String(body.group || "")
         if (!WORK_SECTIONS.includes(section)) return json(400, { error: "没有这个板块" })
+        if (section === "approval" && !(await approvalAllowed(staff))) return json(403, { error: "需要丁茜或刘明和授权后才能查看", needAccess: true })
         if (!name) return json(400, { error: "文件没有名称" })
         if (name.length > 180) return json(400, { error: "文件名不要超过 180 个字" })
         if (!Number.isFinite(size) || size < 0) return json(400, { error: "文件大小不正确" })
@@ -488,6 +582,7 @@ Deno.serve(async (req) => {
         if (!isUuid(id)) return json(400, { error: "没有这个文件" })
         const node = await findNode(id)
         if (!node || node.kind !== "file" || !node.storage_path) return json(404, { error: "没有这个文件" })
+        if (node.section === "approval" && !(await approvalAllowed(staff))) return json(403, { error: "需要丁茜或刘明和授权后才能查看", needAccess: true })
         const signedUrl = await signDownload(node.storage_path)
         return json(200, { url: signedUrl, name: node.name, type: node.file_type || "" })
       }
@@ -496,6 +591,7 @@ Deno.serve(async (req) => {
       if (!isUuid(id)) return json(400, { error: "没有这项内容" })
       const node = await findNode(id)
       if (!node) return json(404, { error: "没有这项内容" })
+      if (node.section === "approval" && !(await approvalAllowed(staff))) return json(403, { error: "需要丁茜或刘明和授权后才能查看", needAccess: true })
       if (staff.role !== "admin" && node.owner_phone !== staff.phone) return json(403, { error: "只能删除自己添加的内容" })
       const tree = await collectTree(id)
       if (staff.role !== "admin" && tree.some((item) => item.owner_phone !== staff.phone)) {

@@ -174,6 +174,18 @@
         .zs-home-card { min-height: 220px; padding: 24px 20px; }
       }
       .zs-lead { margin: 10px 0 22px; }
+      #section-access { margin: 18px 0; }
+      #section-access-card p { margin: 0 0 14px; }
+      #section-access-request, .zs-access-approve {
+        border: 0;
+        border-radius: 12px;
+        background: #1e6b45;
+        color: #f6f3ec;
+        padding: 10px 16px;
+        cursor: pointer;
+        font-weight: 700;
+      }
+      .zs-access-actions { display: flex; gap: 10px; margin-top: 12px; }
       .zs-grid { display: grid; gap: 14px; }
       .zs-card {
         background: #fffcf7;
@@ -508,6 +520,13 @@
             <button id="section-file-add" type="button">添加文件</button>
           </div>
           <p id="section-file-error" class="zs-error" role="alert"></p>
+          <div id="section-access" hidden>
+            <article class="zs-card" id="section-access-card">
+              <p id="section-access-text"></p>
+              <button id="section-access-request" type="button">申请授权</button>
+            </article>
+            <div id="section-access-pending"></div>
+          </div>
           <div id="section-file-list"></div>
         </div>
         <div id="contract-panel" hidden>
@@ -1343,7 +1362,11 @@
           document.querySelector("#section-lead").textContent = ""
           document.querySelector("#section-lead").hidden = true
           document.querySelector("#section-file-error").textContent = ""
-          loadSectionFiles(key)
+          document.querySelector("#section-access").hidden = true
+          document.querySelector("#section-generic .zs-add-row").hidden = false
+          document.querySelector("#section-file-list").replaceChildren()
+          if (key === "approval") openApprovalSection()
+          else loadSectionFiles(key)
         }
         boardHome.hidden = true
         document.querySelector("#staff-view").hidden = true
@@ -1408,6 +1431,14 @@
         showSection(board.dataset.section)
       })
       document.querySelector("#section-back").addEventListener("click", showBoards)
+      document.querySelector("#section-access-request").addEventListener("click", async () => {
+        const result = await authPost({ action: "access-request", token: currentUser.token })
+        if (!result.ok) {
+          document.querySelector("#section-file-error").textContent = result.data.error || "登录服务暂时连不上，请稍后再试"
+          return
+        }
+        await openApprovalSection()
+      })
       document.querySelector("#contract-back").addEventListener("click", showBoards)
       const ESTIMATES = "jszs.estimates"
       const ESTIMATE_GROUPS = [
@@ -1428,6 +1459,85 @@
         }
         estimates = assembleEstimate(result.data.nodes || [])
         renderEstimates()
+      }
+      function setApprovalGate(status) {
+        const access = document.querySelector("#section-access")
+        const card = document.querySelector("#section-access-card")
+        const text = document.querySelector("#section-access-text")
+        const request = document.querySelector("#section-access-request")
+        const addRow = document.querySelector("#section-generic .zs-add-row")
+        if (status.allowed) {
+          card.hidden = true
+          addRow.hidden = false
+          access.hidden = !status.authorizer
+          return
+        }
+        access.hidden = false
+        card.hidden = false
+        addRow.hidden = true
+        document.querySelector("#section-file-list").replaceChildren()
+        document.querySelector("#section-access-pending").replaceChildren()
+        if (status.pending) {
+          text.textContent = "已提交申请，等待丁茜或刘明和授权。"
+          request.hidden = true
+        } else if (status.denied) {
+          text.textContent = "这次申请未通过。可以再次申请授权。"
+          request.hidden = false
+        } else {
+          text.textContent = "访问公司资质与账号需要丁茜或刘明和授权。"
+          request.hidden = false
+        }
+      }
+      async function renderAccessPending() {
+        const box = document.querySelector("#section-access-pending")
+        box.replaceChildren()
+        const result = await authPost({ action: "access-pending", token: currentUser.token })
+        if (!result.ok) {
+          document.querySelector("#section-file-error").textContent = result.data.error || "登录服务暂时连不上，请稍后再试"
+          return
+        }
+        for (const item of result.data.requests || []) {
+          const card = document.createElement("article")
+          card.className = "zs-project"
+          const name = document.createElement("strong")
+          name.textContent = item.name
+          const phone = document.createElement("p")
+          phone.className = "zs-muted"
+          phone.textContent = item.phone
+          const actions = document.createElement("div")
+          actions.className = "zs-access-actions"
+          const approve = document.createElement("button")
+          approve.type = "button"
+          approve.className = "zs-access-approve"
+          approve.textContent = "同意"
+          const deny = document.createElement("button")
+          deny.type = "button"
+          deny.className = "zs-back"
+          deny.textContent = "不同意"
+          approve.addEventListener("click", () => decideAccess(item.id, "approve"))
+          deny.addEventListener("click", () => decideAccess(item.id, "deny"))
+          actions.append(approve, deny)
+          card.append(name, phone, actions)
+          box.append(card)
+        }
+      }
+      async function decideAccess(id, decision) {
+        const result = await authPost({ action: "access-decide", token: currentUser.token, id, decision })
+        if (!result.ok) {
+          document.querySelector("#section-file-error").textContent = result.data.error || "登录服务暂时连不上，请稍后再试"
+          return
+        }
+        await openApprovalSection()
+      }
+      async function openApprovalSection() {
+        const result = await authPost({ action: "access-status", token: currentUser && currentUser.token })
+        if (!result.ok) {
+          document.querySelector("#section-file-error").textContent = result.data.error || "登录服务暂时连不上，请稍后再试"
+          return
+        }
+        setApprovalGate(result.data)
+        if (result.data.authorizer) await renderAccessPending()
+        if (result.data.allowed) await loadSectionFiles("approval")
       }
       async function loadSectionFiles(section) {
         const result = await authPost({ action: "work-list", token: currentUser && currentUser.token, section })
