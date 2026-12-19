@@ -243,14 +243,26 @@
 }
 .zs-project.is-collapsed .zs-fold-body { display: none; }
 .zs-text-btn { border: 0; background: transparent; color: #1e6b45; cursor: pointer; padding: 0; white-space: nowrap; }
+.zs-delete-btn {
+  border: 1px solid rgba(141, 61, 52, 0.35);
+  background: transparent;
+  color: #8d3d34;
+  border-radius: 999px;
+  padding: 4px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.zs-head-actions .zs-delete-btn,
+.zs-page-row .zs-delete-btn { margin-left: 28px; }
+.zs-group-head { display: flex; align-items: center; justify-content: flex-start; gap: 16px; }
 .zs-page-list { margin: 12px 0 0; padding: 0; list-style: none; }
 .zs-page-list li { padding: 10px 0; border-top: 1px solid rgba(26, 33, 28, 0.08); }
 .zs-page-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .zs-page-name { font-weight: 700; }
 .zs-contract-group { margin-top: 10px; padding-left: 12px; }
 .zs-contract-group strong { font-size: 0.95rem; }
-.zs-files { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-.zs-file { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #3d4942; }
+.zs-files { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.zs-file { display: flex; align-items: center; justify-content: space-between; gap: 16px; color: #3d4942; padding: 4px 0; }
 .zs-preview {
   width: min(860px, 100%);
   max-height: 86vh;
@@ -287,6 +299,17 @@
 .zs-dialog h2 { margin: 8px 0 16px; font-family: "Noto Serif SC", "Songti SC", serif; font-size: 1.35rem; }
 .zs-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; }
 .zs-dialog-actions .zs-submit { width: auto; margin-top: 0; padding: 0 18px; }
+.zs-confirm-delete {
+  border: 0;
+  border-radius: 12px;
+  background: #8d3d34;
+  color: #f6f3ec;
+  height: 40px;
+  padding: 0 18px;
+  cursor: pointer;
+  font-weight: 700;
+}
+#confirm-text { margin: 0 0 18px; overflow-wrap: anywhere; }
 @media (max-width: 720px) {
   .zs-add-row { flex-direction: column; }
   .zs-project-head { align-items: flex-start; flex-direction: column; }
@@ -443,8 +466,8 @@
             <span>收支与款项</span>
           </button>
           <button type="button" class="zs-board" data-section="approval">
-            <strong>审批流程</strong>
-            <span>待办与审批</span>
+            <strong>公司资质与账号</strong>
+            <span>资质文件与账号资料</span>
           </button>
         </section>
       </main>
@@ -561,6 +584,17 @@
         </div>
       </form>
     </div>
+    <div id="confirm-dialog" class="zs-mask" hidden>
+      <div class="zs-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+        <p class="zs-kicker">删除</p>
+        <h2 id="confirm-title">确认删除</h2>
+        <p id="confirm-text"></p>
+        <div class="zs-dialog-actions">
+          <button id="confirm-cancel" type="button" class="zs-back">取消</button>
+          <button id="confirm-ok" type="button" class="zs-confirm-delete">确认删除</button>
+        </div>
+      </div>
+    </div>
 
     <script>
       const AUTH_URL = "https://gqxkopuhtjtzemaelyxp.supabase.co/functions/v1/staff"
@@ -672,7 +706,7 @@
         budget: { title: "预算报价", lead: "报价完成后的内容。" },
         contract: { title: "合同", lead: "合同台账。" },
         finance: { title: "财务", lead: "收支与款项。" },
-        approval: { title: "审批流程", lead: "待办与审批。" },
+        approval: { title: "公司资质与账号", lead: "资质文件与账号资料。" },
       }
       const PROJECTS = "jszs.projects"
       const boardHome = document.querySelector("#board-home")
@@ -683,6 +717,8 @@
       const sectionGeneric = document.querySelector("#section-generic")
       const pageDialog = document.querySelector("#page-dialog")
       const previewDialog = document.querySelector("#preview-dialog")
+      const confirmDialog = document.querySelector("#confirm-dialog")
+      let confirmResolve = null
       let projects = []
       let dialogProjectId = ""
       let previewUrl = ""
@@ -748,12 +784,30 @@
         const el = document.querySelector(id)
         if (el) el.textContent = message || ""
       }
+      function askDelete(name) {
+        return new Promise((resolve) => {
+          if (confirmResolve) confirmResolve(false)
+          confirmResolve = resolve
+          document.querySelector("#confirm-text").textContent = "确定删除「" + name + "」吗？"
+          confirmDialog.hidden = false
+          document.querySelector("#confirm-cancel").focus()
+        })
+      }
+      function closeConfirm(ok) {
+        confirmDialog.hidden = true
+        const resolve = confirmResolve
+        confirmResolve = null
+        if (resolve) resolve(!!ok)
+      }
       function deleteButton(node, section) {
         const remove = document.createElement("button")
         remove.type = "button"
-        remove.className = "zs-text-btn"
+        remove.className = "zs-delete-btn"
         remove.textContent = "删除"
-        remove.addEventListener("click", () => deleteWork(node, section))
+        remove.addEventListener("click", async () => {
+          if (!(await askDelete(node.name))) return
+          deleteWork(node, section)
+        })
         return remove
       }
       async function deleteWork(node, section) {
@@ -1029,7 +1083,7 @@
         const block = document.createElement("div")
         block.className = "zs-contract-group"
         const head = document.createElement("div")
-        head.className = "zs-page-row"
+        head.className = "zs-group-head"
         const name = document.createElement("strong")
         name.textContent = label
         const input = document.createElement("input")
@@ -1510,6 +1564,14 @@
       previewDialog.addEventListener("click", (event) => {
         if (event.target === previewDialog) closePreview()
       })
+      document.querySelector("#confirm-cancel").addEventListener("click", () => closeConfirm(false))
+      document.querySelector("#confirm-ok").addEventListener("click", () => closeConfirm(true))
+      confirmDialog.addEventListener("click", (event) => {
+        if (event.target === confirmDialog) closeConfirm(false)
+      })
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !confirmDialog.hidden) closeConfirm(false)
+      })
       document.querySelector("#logout").addEventListener("click", () => {
         disableAutoLogin()
         const prefs = loadPrefs()
@@ -1553,9 +1615,12 @@
           if (person.role !== "admin") {
             const remove = document.createElement("button")
             remove.type = "button"
-            remove.className = "zs-text-btn"
+            remove.className = "zs-delete-btn"
             remove.textContent = "删除"
-            remove.addEventListener("click", () => deleteStaff(person))
+            remove.addEventListener("click", async () => {
+              if (!(await askDelete(person.name))) return
+              deleteStaff(person)
+            })
             article.append(remove)
           }
           list.append(article)
@@ -1705,9 +1770,12 @@
           if (currentUser && (currentUser.role === "admin" || currentUser.phone === quote.author_phone)) {
             const remove = document.createElement("button")
             remove.type = "button"
-            remove.className = "zs-text-btn"
+            remove.className = "zs-delete-btn"
             remove.textContent = "删除"
-            remove.addEventListener("click", () => deleteBudget(quote.id))
+            remove.addEventListener("click", async () => {
+              if (!(await askDelete(quote.name))) return
+              deleteBudget(quote.id)
+            })
             article.append(remove)
           }
           list.append(article)
