@@ -261,6 +261,13 @@
 }
 .zs-preview img, .zs-preview iframe { width: 100%; max-height: 70vh; border: 0; background: #fff; }
 .zs-preview iframe { height: 70vh; }
+.zs-file-name { border: 0; background: transparent; color: #1e6b45; cursor: pointer; padding: 0; text-align: left; overflow-wrap: anywhere; }
+.zs-preview.is-wide { width: min(1120px, 100%); }
+.zs-sheet { overflow: auto; max-height: 70vh; }
+.zs-sheet h3 { margin: 12px 0 8px; font-size: 1rem; }
+.zs-sheet table { border-collapse: collapse; font-size: 0.9rem; background: #fff; }
+.zs-sheet td { border: 1px solid #d5d0c6; padding: 4px 8px; white-space: nowrap; vertical-align: top; }
+.zs-doc { background: #fff; overflow: auto; max-height: 70vh; }
 .zs-muted { color: #5e6a62; }
 .zs-owner { color: #5e6a62; font-size: 0.82rem; font-weight: 400; }
 .zs-head-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -1051,8 +1058,11 @@
           for (const file of files) {
             const line = document.createElement("div")
             line.className = "zs-file"
-            const fileName = document.createElement("span")
+            const fileName = document.createElement("button")
+            fileName.type = "button"
+            fileName.className = "zs-file-name"
             fileName.textContent = file.name
+            fileName.addEventListener("click", () => previewFile(file))
             const actions = document.createElement("div")
             actions.className = "zs-head-actions"
             actions.append(ownerMark(file))
@@ -1087,11 +1097,92 @@
       }
       function closePreview() {
         previewDialog.hidden = true
+        document.querySelector(".zs-preview").classList.remove("is-wide")
         document.querySelector("#preview-body").replaceChildren()
         if (previewUrl) {
           URL.revokeObjectURL(previewUrl)
           previewUrl = ""
         }
+      }
+      function fileExt(name) {
+        const text = String(name || "")
+        const dot = text.lastIndexOf(".")
+        return dot >= 0 ? text.slice(dot + 1).toLowerCase() : ""
+      }
+      function loadPreviewScript(src) {
+        const existing = document.querySelector('script[src="' + src + '"]')
+        if (existing && existing.dataset.ready === "1") return Promise.resolve()
+        return new Promise((resolve, reject) => {
+          const script = existing || document.createElement("script")
+          script.src = src
+          script.onload = () => {
+            script.dataset.ready = "1"
+            resolve()
+          }
+          script.onerror = () => reject(new Error("preview library"))
+          if (!existing) document.head.append(script)
+        })
+      }
+      function showOpenLink(body, message) {
+        const note = document.createElement("p")
+        note.textContent = message
+        const link = document.createElement("a")
+        link.href = previewUrl
+        link.target = "_blank"
+        link.rel = "noopener"
+        link.textContent = "打开附件"
+        body.append(note, link)
+      }
+      async function showSheet(body, blob) {
+        await loadPreviewScript("vendor/xlsx.full.min.js")
+        const book = XLSX.read(await blob.arrayBuffer(), { type: "array" })
+        const wrap = document.createElement("div")
+        wrap.className = "zs-sheet"
+        document.querySelector(".zs-preview").classList.add("is-wide")
+        for (const sheetName of book.SheetNames) {
+          const title = document.createElement("h3")
+          title.textContent = sheetName
+          const sheet = book.Sheets[sheetName]
+          const table = document.createElement("table")
+          const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: "" })
+          const merges = sheet["!merges"] || []
+          const covered = new Set()
+          const spans = new Map()
+          for (const merge of merges) {
+            spans.set(merge.s.r + ":" + merge.s.c, { rows: merge.e.r - merge.s.r + 1, cols: merge.e.c - merge.s.c + 1 })
+            for (let r = merge.s.r; r <= merge.e.r; r++) {
+              for (let c = merge.s.c; c <= merge.e.c; c++) {
+                if (r !== merge.s.r || c !== merge.s.c) covered.add(r + ":" + c)
+              }
+            }
+          }
+          rows.forEach((row, rowIndex) => {
+            const tr = document.createElement("tr")
+            const cells = Array.isArray(row) ? row : [row]
+            cells.forEach((cell, colIndex) => {
+              if (covered.has(rowIndex + ":" + colIndex)) return
+              const td = document.createElement("td")
+              td.textContent = cell == null ? "" : String(cell)
+              const span = spans.get(rowIndex + ":" + colIndex)
+              if (span) {
+                if (span.rows > 1) td.rowSpan = span.rows
+                if (span.cols > 1) td.colSpan = span.cols
+              }
+              tr.append(td)
+            })
+            table.append(tr)
+          })
+          wrap.append(title, table)
+        }
+        body.append(wrap)
+      }
+      async function showDocx(body, blob) {
+        await loadPreviewScript("vendor/jszip.min.js")
+        await loadPreviewScript("vendor/docx-preview.min.js")
+        const holder = document.createElement("div")
+        holder.className = "zs-doc"
+        body.append(holder)
+        await docx.renderAsync(await blob.arrayBuffer(), holder)
       }
       async function previewFile(file) {
         let blob = null
@@ -1116,27 +1207,32 @@
         document.querySelector("#preview-name").textContent = file.name
         const body = document.querySelector("#preview-body")
         const type = file.type || blob.type || ""
-        if (type.startsWith("image/")) {
-          const image = document.createElement("img")
-          image.src = previewUrl
-          image.alt = file.name
-          body.append(image)
-        } else if (type === "application/pdf") {
-          const frame = document.createElement("iframe")
-          frame.src = previewUrl
-          frame.title = file.name
-          body.append(frame)
-        } else {
-          const note = document.createElement("p")
-          note.textContent = "这个文件不能在页面里直接看，可以打开后用本机软件查看。"
-          const link = document.createElement("a")
-          link.href = previewUrl
-          link.target = "_blank"
-          link.rel = "noopener"
-          link.textContent = "打开附件"
-          body.append(note, link)
-        }
+        const ext = fileExt(file.name)
         previewDialog.hidden = false
+        try {
+          if (type.startsWith("image/") || ["png", "jpg", "jpeg", "gif", "webp", "bmp"].includes(ext)) {
+            const image = document.createElement("img")
+            image.src = previewUrl
+            image.alt = file.name
+            body.append(image)
+          } else if (type === "application/pdf" || ext === "pdf") {
+            const frame = document.createElement("iframe")
+            frame.src = previewUrl
+            frame.title = file.name
+            body.append(frame)
+          } else if (["xls", "xlsx", "xlsm"].includes(ext) || type.includes("spreadsheet") || type.includes("excel")) {
+            await showSheet(body, blob)
+          } else if (ext === "docx" || type.includes("wordprocessingml")) {
+            await showDocx(body, blob)
+          } else if (ext === "doc") {
+            showOpenLink(body, "这个 Word 文件是旧格式，页面里看不了，可以打开后用本机软件查看。")
+          } else {
+            showOpenLink(body, "这个文件不能在页面里直接看，可以打开后用本机软件查看。")
+          }
+        } catch {
+          body.replaceChildren()
+          showOpenLink(body, "这个文件暂时不能在页面里打开，可以打开后用本机软件查看。")
+        }
       }
       function showBoards() {
         closePageDialog()
@@ -1284,8 +1380,11 @@
         for (const file of sectionFiles) {
           const line = document.createElement("div")
           line.className = "zs-file"
-          const fileName = document.createElement("span")
+          const fileName = document.createElement("button")
+          fileName.type = "button"
+          fileName.className = "zs-file-name"
           fileName.textContent = file.name
+          fileName.addEventListener("click", () => previewFile(file))
           const actions = document.createElement("div")
           actions.className = "zs-head-actions"
           actions.append(ownerMark(file))
