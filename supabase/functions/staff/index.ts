@@ -161,8 +161,8 @@ async function approvalGrant(phone: string) {
   return Array.isArray(rows) && rows[0] ? rows[0] : null
 }
 
-async function approvalAllowed(staff: { phone: string; name?: string }) {
-  if (isAuthorizer(staff)) return true
+async function approvalAllowed(staff: { phone: string; name?: string; role?: string }) {
+  if (staff.role === "admin" || isAuthorizer(staff)) return true
   return !!(await approvalGrant(staff.phone))
 }
 
@@ -414,10 +414,11 @@ Deno.serve(async (req) => {
       if (!staff) return json(401, { error: "请重新登录后再操作" })
 
       if (body.action === "access-status") {
-        const grant = isAuthorizer(staff) ? null : await approvalGrant(staff.phone)
-        const latest = isAuthorizer(staff) ? null : await latestAccess(staff.phone)
+        const privileged = staff.role === "admin" || isAuthorizer(staff)
+        const grant = privileged ? null : await approvalGrant(staff.phone)
+        const latest = privileged ? null : await latestAccess(staff.phone)
         return json(200, {
-          allowed: isAuthorizer(staff) || !!grant,
+          allowed: privileged || !!grant,
           authorizer: isAuthorizer(staff),
           pending: latest?.status === "pending",
           denied: latest?.status === "denied",

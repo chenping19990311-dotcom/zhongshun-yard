@@ -1210,13 +1210,18 @@
         if (existing && existing.dataset.ready === "1") return Promise.resolve()
         return new Promise((resolve, reject) => {
           const script = existing || document.createElement("script")
-          script.src = src
-          script.onload = () => {
+          const done = () => {
             script.dataset.ready = "1"
             resolve()
           }
-          script.onerror = () => reject(new Error("preview library"))
-          if (!existing) document.head.append(script)
+          script.addEventListener("load", done)
+          script.addEventListener("error", () => reject(new Error("preview library")))
+          if (!existing) {
+            script.src = src
+            document.head.append(script)
+          } else if (script.dataset.ready === "1") {
+            resolve()
+          }
         })
       }
       function showOpenLink(body, message) {
@@ -1280,6 +1285,17 @@
         body.append(holder)
         await docx.renderAsync(await blob.arrayBuffer(), holder)
       }
+      async function showDoc(body, blob) {
+        await loadPreviewScript("vendor/msdoc-preview.js")
+        const parsed = MsDoc.parseMsDoc(await blob.arrayBuffer())
+        const rendered = MsDoc.renderMsDoc(parsed)
+        const holder = document.createElement("div")
+        holder.className = "zs-doc"
+        const style = document.createElement("style")
+        style.textContent = rendered.css || ""
+        holder.innerHTML = rendered.html || ""
+        body.append(style, holder)
+      }
       async function previewFile(file) {
         let blob = null
         if (file.owner_phone) {
@@ -1321,7 +1337,7 @@
           } else if (ext === "docx" || type.includes("wordprocessingml")) {
             await showDocx(body, blob)
           } else if (ext === "doc") {
-            showOpenLink(body, "这个 Word 文件是旧格式，页面里看不了，可以打开后用本机软件查看。")
+            await showDoc(body, blob)
           } else {
             showOpenLink(body, "这个文件不能在页面里直接看，可以打开后用本机软件查看。")
           }
