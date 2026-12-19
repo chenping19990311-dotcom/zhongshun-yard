@@ -282,11 +282,13 @@
 .zs-project.is-collapsed .zs-fold-body { display: none; }
 .zs-text-btn { border: 0; background: transparent; color: #1e6b45; cursor: pointer; padding: 0; white-space: nowrap; }
 .zs-delete-btn {
-  border: 1px solid rgba(141, 61, 52, 0.35);
+  border: 1px solid rgba(141, 61, 52, 0.28);
   background: transparent;
   color: #8d3d34;
   border-radius: 999px;
-  padding: 4px 12px;
+  padding: 0 7px;
+  font-size: 0.78rem;
+  line-height: 1.4;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -855,6 +857,41 @@
         })
         return remove
       }
+      function downloadButton(file) {
+        const button = document.createElement("button")
+        button.type = "button"
+        button.className = "zs-text-btn"
+        button.textContent = "下载"
+        button.addEventListener("click", () => downloadFile(file))
+        return button
+      }
+      async function downloadFile(file) {
+        let blob = null
+        if (file.owner_phone) {
+          const result = await authPost({ action: "work-open", token: currentUser.token, id: file.id })
+          if (!result.ok || !result.data.url) {
+            setSectionError(file.section || openSection || "contract", result.data.error || "这个附件暂时下载不了")
+            return
+          }
+          const response = await fetch(result.data.url)
+          if (!response.ok) {
+            setSectionError(file.section || "contract", "这个附件暂时下载不了")
+            return
+          }
+          blob = await response.blob()
+        } else {
+          blob = await getFile(file.id)
+        }
+        if (!blob) return
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement("a")
+        link.href = url
+        link.download = file.name || "附件"
+        document.body.append(link)
+        link.click()
+        link.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+      }
       async function deleteWork(node, section) {
         const result = await authPost({ action: "work-delete", token: currentUser.token, id: node.id })
         setSectionError(section, result.ok ? "" : (result.data.error || "登录服务暂时连不上，请稍后再试"))
@@ -1167,7 +1204,7 @@
             preview.className = "zs-text-btn"
             preview.textContent = "预览"
             preview.addEventListener("click", () => previewFile(file))
-            actions.append(preview)
+            actions.append(preview, downloadButton(file))
             if (canDelete(file)) actions.append(deleteButton(file, file.section || "contract"))
             line.append(fileName, actions)
             list.append(line)
@@ -1596,7 +1633,7 @@
           preview.className = "zs-text-btn"
           preview.textContent = "预览"
           preview.addEventListener("click", () => previewFile(file))
-          actions.append(preview)
+          actions.append(preview, downloadButton(file))
           if (canDelete(file)) actions.append(deleteButton(file, file.section))
           line.append(fileName, actions)
           files.append(line)
