@@ -201,7 +201,7 @@
   padding: 8px 14px;
   cursor: pointer;
 }
-.zs-add-row { display: flex; gap: 10px; margin: 8px 0 18px; }
+.zs-add-row { display: flex; gap: 10px; margin: 18px 0 18px; }
 .zs-add-row input {
   flex: 1;
   height: 48px;
@@ -291,7 +291,7 @@
   .zs-add-row { flex-direction: column; }
   .zs-project-head { align-items: flex-start; flex-direction: column; }
 }
-.zs-quote-form { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 18px; }
+.zs-quote-form { display: flex; flex-direction: column; gap: 10px; margin: 18px 0 18px; }
 .zs-quote-form input, .zs-quote-form textarea {
   width: 100%;
   border: 1px solid #d5d0c6;
@@ -465,7 +465,6 @@
           <button id="contract-back" type="button" class="zs-back">返回首页</button>
           <p class="zs-kicker">合同台账</p>
           <h1>合同</h1>
-          <p class="zs-lead">先添加工程名称，再在工程名称后添加合同页。登录的同事都能看到。只能删除自己添加的内容。</p>
           <form id="project-form" class="zs-add-row">
             <input id="project-name" maxlength="80" placeholder="输入工程名称" />
             <button type="submit">添加工程</button>
@@ -477,7 +476,6 @@
           <button id="estimate-back" type="button" class="zs-back">返回首页</button>
           <p class="zs-kicker">预结算</p>
           <h1>预结算</h1>
-          <p class="zs-lead">先添加项目名称。每个项目里包含招标文件、投标文件、投标报价、项目过程产值、结算文件和结算报价。登录的同事都能看到。只能删除自己添加的内容。</p>
           <form id="estimate-form" class="zs-add-row">
             <input id="estimate-name" maxlength="80" placeholder="输入项目名称" />
             <button type="submit">添加项目</button>
@@ -489,7 +487,6 @@
           <button id="budget-back" type="button" class="zs-back">返回首页</button>
           <p class="zs-kicker">预算报价</p>
           <h1>预算报价</h1>
-          <p class="zs-lead">报价完成后发布到这里。公司人员登录后都能看到同一份内容。</p>
           <form id="budget-form" class="zs-quote-form">
             <input id="budget-name" maxlength="80" placeholder="工程名称" />
             <input id="budget-total" inputmode="decimal" placeholder="含税总价，可以不填" />
@@ -1682,7 +1679,7 @@
           const card = document.createElement("article")
           card.className = "zs-card"
           const note = document.createElement("p")
-          note.textContent = "还没有预算报价。报价完成后在上面发布，登录的同事都能看到。"
+          note.textContent = "还没有预算报价。"
           card.append(note)
           list.append(card)
           return
