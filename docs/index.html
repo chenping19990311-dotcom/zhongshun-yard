@@ -835,16 +835,30 @@
         migrating = doMigrate().finally(() => { migrating = null })
         return migrating
       }
+      async function listedNodes(section) {
+        const result = await authPost({ action: "work-list", token: currentUser.token, section })
+        return result.ok ? (result.data.nodes || []) : null
+      }
+      function sameNode(nodes, kind, name, parentId) {
+        return (nodes || []).find((item) => item.kind === kind && item.name === name && (item.parent_id || null) === (parentId || null))
+      }
       async function doMigrate() {
         const done = readMigrated()
         const localProjects = readLocalList(PROJECTS)
         const localEstimates = readLocalList(ESTIMATES)
+        const contractNodes = await listedNodes("contract")
+        if (!contractNodes) return
         for (const project of localProjects) {
           let projectId = done[project.id]
           if (!projectId) {
-            const created = await authPost({ action: "work-add", token: currentUser.token, section: "contract", kind: "project", name: project.name })
-            if (!created.ok || !created.data.id) return
-            projectId = created.data.id
+            const existing = sameNode(contractNodes, "project", project.name, null)
+            if (existing) projectId = existing.id
+            else {
+              const created = await authPost({ action: "work-add", token: currentUser.token, section: "contract", kind: "project", name: project.name })
+              if (!created.ok || !created.data.id) return
+              projectId = created.data.id
+              contractNodes.push({ id: projectId, kind: "project", name: project.name, parent_id: null })
+            }
             done[project.id] = projectId
             writeMigrated(done)
           }
@@ -853,42 +867,62 @@
             const pageKey = page.id || (project.id + ":" + page.name)
             let pageId = done[pageKey]
             if (!pageId) {
-              const created = await authPost({ action: "work-add", token: currentUser.token, section: "contract", kind: "page", parentId: projectId, name: page.name })
-              if (!created.ok || !created.data.id) return
-              pageId = created.data.id
+              const existing = sameNode(contractNodes, "page", page.name, projectId)
+              if (existing) pageId = existing.id
+              else {
+                const created = await authPost({ action: "work-add", token: currentUser.token, section: "contract", kind: "page", parentId: projectId, name: page.name })
+                if (!created.ok || !created.data.id) return
+                pageId = created.data.id
+                contractNodes.push({ id: pageId, kind: "page", name: page.name, parent_id: projectId })
+              }
               done[pageKey] = pageId
               writeMigrated(done)
             }
             for (const file of page.files || []) {
               if (!file || !file.id || done[file.id]) continue
-              const blob = await getFile(file.id)
-              if (blob) {
-                const named = new File([blob], file.name || "附件", { type: file.type || blob.type || "" })
-                const uploaded = await uploadWorkFile("contract", pageId, named, file.group === "sub" ? "sub" : "main")
-                if (!uploaded.ok) return
+              const group = file.group === "sub" ? "sub" : "main"
+              const existingFile = contractNodes.find((item) => item.kind === "file" && item.parent_id === pageId && item.name === (file.name || "附件") && (item.group_key || "main") === group)
+              if (!existingFile) {
+                const blob = await getFile(file.id)
+                if (blob) {
+                  const named = new File([blob], file.name || "附件", { type: file.type || blob.type || "" })
+                  const uploaded = await uploadWorkFile("contract", pageId, named, group)
+                  if (!uploaded.ok) return
+                  if (uploaded.data && uploaded.data.id) contractNodes.push({ id: uploaded.data.id, kind: "file", name: file.name || "附件", parent_id: pageId, group_key: group })
+                }
               }
               done[file.id] = "1"
               writeMigrated(done)
             }
           }
         }
+        const estimateNodes = await listedNodes("estimate")
+        if (!estimateNodes) return
         for (const project of localEstimates) {
           let projectId = done["e:" + project.id]
           if (!projectId) {
-            const created = await authPost({ action: "work-add", token: currentUser.token, section: "estimate", kind: "project", name: project.name })
-            if (!created.ok || !created.data.id) return
-            projectId = created.data.id
+            const existing = sameNode(estimateNodes, "project", project.name, null)
+            if (existing) projectId = existing.id
+            else {
+              const created = await authPost({ action: "work-add", token: currentUser.token, section: "estimate", kind: "project", name: project.name })
+              if (!created.ok || !created.data.id) return
+              projectId = created.data.id
+              estimateNodes.push({ id: projectId, kind: "project", name: project.name, parent_id: null })
+            }
             done["e:" + project.id] = projectId
             writeMigrated(done)
           }
           for (const file of project.files || []) {
             if (!file || !file.id || done["e:" + file.id]) continue
-            const blob = await getFile(file.id)
-            if (blob) {
-              const group = ESTIMATE_GROUPS.some((item) => item[0] === file.group) ? file.group : "tender-doc"
-              const named = new File([blob], file.name || "附件", { type: file.type || blob.type || "" })
-              const uploaded = await uploadWorkFile("estimate", projectId, named, group)
-              if (!uploaded.ok) return
+            const group = ESTIMATE_GROUPS.some((item) => item[0] === file.group) ? file.group : "tender-doc"
+            const existingFile = estimateNodes.find((item) => item.kind === "file" && item.parent_id === projectId && item.name === (file.name || "附件") && item.group_key === group)
+            if (!existingFile) {
+              const blob = await getFile(file.id)
+              if (blob) {
+                const named = new File([blob], file.name || "附件", { type: file.type || blob.type || "" })
+                const uploaded = await uploadWorkFile("estimate", projectId, named, group)
+                if (!uploaded.ok) return
+              }
             }
             done["e:" + file.id] = "1"
             writeMigrated(done)
